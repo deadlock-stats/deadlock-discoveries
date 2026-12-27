@@ -1,0 +1,16 @@
+{
+"block_mantle": {"description":"prevents mantle in this area","collision_group":"ConditionallySolid","interact_as":["Citadel_BlockMantle"],"interact_with":[],"interact_exclude":[]},
+"camera_can_pass_through": {"description":"the camera can pass through this object and will cause it to dither when between the player and camera","collision_group":"ConditionallySolid","interact_as":["solid","Citadel_Camera_Can_Pass_Through"],"interact_with":[],"interact_exclude":[]},
+"citadel_foliage": {"description":"spawns FX when shot through","collision_group":"ConditionallySolid","interact_as":["Citadel_Foliage"],"interact_with":[],"interact_exclude":["Citadel_Projectile"]},
+"citadel_grating": {"description":"Solid to everything but Citadel bullets and abilities","collision_group":"ConditionallySolid","interact_as":["solid","Citadel_BlockCamera","Citadel_Camera_Can_Pass_Through"],"interact_with":[],"interact_exclude":["Citadel_Ability","Citadel_Bullet"]},
+"citadel_npc": {"description":"Default NPC","collision_group":"NPC","interact_as":["npc"],"interact_with":[],"interact_exclude":[]},
+"citadel_skyclip": {"description":"pushes players down before they hit this so they don't collide abruptly with the skybox clip brush","collision_group":"ConditionallySolid","interact_as":["playerclip","Citadel_Skyclip"],"interact_with":[],"interact_exclude":[]},
+"default": {"description":"Default collision","collision_group":"default","interact_as":[],"interact_with":[],"interact_exclude":[]},
+"default_block_sound": {"description":"Default collision, but occlude sound, block soundscape selection, etc","collision_group":"ConditionallySolid","interact_as":["blocksound","CONTENTS_SOLID"],"interact_with":[],"interact_exclude":[]},
+"grating": {"description":"Solid to everything but bullets","collision_group":"ConditionallySolid","interact_as":["passbullets"],"interact_with":[],"interact_exclude":[]},
+"los_blocker": {"description":"Blocks LOS for AI and other traces","collision_group":"ConditionallySolid","interact_as":["blocklos"],"interact_with":[],"interact_exclude":[]},
+"ping_target": {"description":"Ping systems will be able to find this object","collision_group":"ConditionallySolid","interact_as":["Citadel_Valid_Ping_Target"],"interact_with":[],"interact_exclude":[]},
+"teleportclip": {"description":"Only solid to teleportclip queries","collision_group":"ConditionallySolid","interact_as":["teleportclip"],"interact_with":[],"interact_exclude":[]},
+"vr_hand": {"description":"The player's hand in VR","collision_group":"ConditionallySolid","interact_as":[],"interact_with":[],"interact_exclude":[]},
+"window": {"description":"Solid but does not block light or LOS","collision_group":"ConditionallySolid","interact_as":["window"],"interact_with":[],"interact_exclude":[]}
+}

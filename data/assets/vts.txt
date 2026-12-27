@@ -1,0 +1,6 @@
+panorama/scripts/async.vts_c
+panorama/scripts/post_game/citadel_db_page_post_game_new.vts_c
+panorama/scripts/post_game/citadel_db_post_game_progress_hero_release_vote_results.vts_c
+panorama/scripts/post_game/citadel_db_post_game_progress_local_player.vts_c
+panorama/scripts/post_game/citadel_db_post_game_progress_mvp.vts_c
+panorama/scripts/post_game/citadel_db_post_game_progress_ranked.vts_c

@@ -1,0 +1,4 @@
+{
+"EVENT_ID_HALLOWEEN_2026": {"from":"2026-10-30","to":"2026-11-02","crates":{"citadel_breakable_prop_wooden_crate":{"citadel_breakable_prop_pumpkin01":1,"citadel_breakable_prop_pumpkin02":1,"citadel_breakable_prop_pumpkin03":1,"citadel_breakable_prop_pumpkin04":1}}},
+"EVENT_ID_XMAS_2026": {"from":"2026-12-10","to":"2027-01-12","crates":{"citadel_breakable_prop_wooden_crate":{"citadel_breakable_prop_xmaspresent01":1,"citadel_breakable_prop_xmaspresent02":1,"citadel_breakable_prop_xmaspresent03":1},"citadel_breakable_prop_tough_crate":{"citadel_breakable_prop_tough_crate_xmaspresent":1},"citadel_breakable_prop_tough_crate_hideout":{"citadel_breakable_prop_tough_crate_xmaspresent_hideout":1}}}
+}

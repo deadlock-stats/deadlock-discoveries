@@ -1,0 +1,1 @@
+resource/halflife2.vfont

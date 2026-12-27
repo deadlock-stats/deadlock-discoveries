@@ -1,0 +1,2 @@
+resource/clientscheme.res
+resource/combinepanelscheme.res

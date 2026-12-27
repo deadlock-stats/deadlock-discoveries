@@ -1,0 +1,7 @@
+{
+"neutral_camp_medium": {"type":"NEUTRAL_NPC_NORMAL","on_map":24,"first_spawn":300,"respawn":280},
+"neutral_camp_midboss": {"type":"NEUTRAL_SUPER","on_map":1,"first_spawn":0,"respawn":420,"respawn_change":-60,"respawn_min":300},
+"neutral_camp_strong": {"type":"NEUTRAL_NPC_STRONG","on_map":12,"first_spawn":480,"respawn":320},
+"neutral_camp_vaults": {"type":"NEUTRAL_VAULT","on_map":11,"first_spawn":480,"respawn":300},
+"neutral_camp_weak": {"type":"NEUTRAL_NPC_WEAK","on_map":4,"first_spawn":120,"respawn":85}
+}

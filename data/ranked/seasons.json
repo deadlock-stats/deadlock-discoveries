@@ -1,0 +1,4 @@
+{
+"season_1": {"name":"Beta Season 1","intervals":[{"from":"2026-07-30","to":"2026-11-05"}],"party_sizes":[1,2],"ranks":[{"m_vecSubRankXP":[1000,1000,1000,1000,1000,2000]},{"m_unRankEnd":111,"m_nBadgeShields":5,"m_nSubRankShields":2}],"m_unMinWins":60,"m_unMinHeroUnlocks":3,"m_unCalibrationMatches":8,"m_unMinHeroWins":15,"m_unBaseWinLossPointGrant":300,"m_unCalibrationMaxRank":86},
+"season_2": {"name":"Beta Season 2","intervals":[{"from":"2026-11-05","to":"2027-03-11"}],"party_sizes":[1,2],"ranks":[{"m_vecSubRankXP":[1000,1000,1000,1000,1000,1500]},{"m_unRankEnd":91,"m_nBadgeShields":3,"m_nSubRankShields":1}],"m_unMinWins":60,"m_unMinHeroUnlocks":3,"m_unCalibrationMatches":8,"m_unMinHeroUnlockPoints":30,"m_unBaseWinLossPointGrant":350,"m_unCalibrationMaxRank":101}
+}

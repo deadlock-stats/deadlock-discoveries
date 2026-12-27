@@ -1,0 +1,239 @@
+/** Lengths of sounds and animations, image sizes, and the engine's lists for materials, breakables and navigation. */
+import { spawn } from "node:child_process";
+import { open } from "node:fs/promises";
+import { Worker } from "node:worker_threads";
+
+import { parseKv3, present } from "./parse.mjs";
+
+const round = (value) => Math.round(value * 1000) / 1000;
+
+/** Runs Source 2 Viewer and hands over each file's printed text on its own: all of it together is several gigabytes. */
+export function eachFile(cli, args, onFile) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cli, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    let text = "";
+    let errors = "";
+    const take = (part) => {
+      const [, path] = /^\[\d+\/\d+\] (\S+?)_c\s/.exec(part) ?? [];
+      if (path) onFile(path, part);
+    };
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      // Only the new text can hold the next file's headline, and one may be cut in two.
+      let from = Math.max(0, text.length - 32);
+      text += chunk;
+      try {
+        for (let at; (at = text.indexOf("\n[", from)) >= 0; ) {
+          from = at + 1;
+          if (!/^\[\d+\/\d+\] /.test(text.slice(from, from + 24))) continue;
+          take(text.slice(0, at));
+          text = text.slice(from);
+          from = 0;
+        }
+      } catch (error) {
+        child.kill();
+        reject(error);
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => (errors += chunk));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code) return reject(new Error(`Source 2 Viewer stopped with ${code}: ${errors.slice(0, 300)}`));
+      try {
+        take(text);
+        resolve();
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
+/** Splits files into n lists of folders of about the same weight, each as a filter for `-f`. Windows takes a command of 32,000 characters at most, so many small folders need a lower depth. */
+export function shares(paths, n, depth = 3) {
+  const weights = new Map();
+  for (const path of paths) {
+    const parts = path.split("/");
+    const folder = parts.length > depth ? `${parts.slice(0, depth).join("/")}/` : path;
+    weights.set(folder, (weights.get(folder) ?? 0) + 1);
+  }
+  const lists = Array.from({ length: n }, () => ({ weight: 0, folders: [] }));
+  for (const [folder, weight] of [...weights].sort(([, a], [, b]) => b - a)) {
+    const lightest = lists.reduce((least, list) => (list.weight < least.weight ? list : least));
+    lightest.weight += weight;
+    lightest.folders.push(folder);
+  }
+  return lists.filter((list) => list.folders.length).map((list) => list.folders.join(","));
+}
+
+/** The files a soundevent picks from, all its layers together. */
+export function soundFiles(event, isHidden) {
+  const layers = Object.entries(event).filter(([key]) => key.startsWith("vsnd_files"));
+  const files = [...new Set(layers.flatMap(([, value]) => value))].filter((file) => typeof file === "string" && file && !isHidden(file));
+  return files.length ? files : undefined;
+}
+
+/** Its own plain values such as volume and pitch; most events take them from their base. */
+export const soundValues = (event) =>
+  Object.fromEntries(Object.entries(event).filter(([key, value]) => ["number", "boolean"].includes(typeof value) && !key.startsWith("vsnd_")));
+
+/** Seconds, and where the sound loops if it does. */
+export function soundLength(text) {
+  const value = (field) => Number(new RegExp(`\\b${field} = (-?[\\d.]+)`).exec(text)?.[1]);
+  const seconds = value("m_flDuration");
+  if (Number.isNaN(seconds)) return undefined;
+  const start = value("m_nLoopStart");
+  const end = value("m_nLoopEnd");
+  const rate = value("m_nRate");
+  const format = [rate, value("m_nChannels"), /m_nFormat = "(\w+)"/.exec(text)?.[1]];
+  return { seconds: round(seconds), ...(format.every(Boolean) && { format: `${format[2]} ${rate} Hz ${format[1]} ch` }), ...(start >= 0 && rate && { loop: [round(start / rate), round((end > 0 ? end : value("m_nSampleCount")) / rate)] }) };
+}
+
+/** The game writes empty fields of an event as null. */
+const given = (values) => {
+  const filled = Object.entries(values ?? {}).filter(([, value]) => value !== null && value !== "");
+  return filled.length ? Object.fromEntries(filled) : undefined;
+};
+
+const DEFAULTS = new Set(["", "None", "PATTACH_INVALID", "ClientAndServer", "Self", "preview"]);
+
+/** Event times are stored as a share of the clip and given here in seconds. */
+export function clipDetails(text, isHidden) {
+  const seconds = Number(/^\tm_flDuration = ([\d.]+)/m.exec(text)?.[1]);
+  const list = /^\tm_events =\s*(\[[\s\S]*?^\t\])/m.exec(text)?.[1];
+  const events = list && parseKv3(list).map((event) => {
+    const { _class, m_flStartTime, m_flDuration, m_syncID, m_KV, m_flDurationInterruptionThreshold, ...rest } = event;
+    const length = round((m_flDuration?.m_flValue ?? 0) * seconds);
+    const fields = Object.entries(rest)
+      .filter(([, value]) => value && !DEFAULTS.has(value))
+      .map(([key, value]) => [key.replace(/^m_(?:h(?=[A-Z])|b(?=[A-Z]))?/, "").replace(/(?<=[a-z])(?=[A-Z])/g, "_").toLowerCase(), value]);
+    return present({
+      type: _class.replace(/^CNm|Event$/g, ""),
+      at: round((m_flStartTime?.m_flValue ?? 0) * seconds),
+      for: length || undefined,
+      ...Object.fromEntries(fields),
+      values: given(m_KV),
+    });
+  });
+  const visible = events?.filter((event) => !isHidden(JSON.stringify(event)));
+  return present({
+    seconds: round(seconds),
+    frames: Number(/^\tm_nNumFrames = (\d+)/m.exec(text)?.[1]),
+    additive: /^\tm_bIsAdditive = true/m.test(text),
+    events: visible?.length ? visible : undefined,
+  });
+}
+
+/** Where a file lies in the numbered archives, from `--vpk_dir`. */
+export const archivePlaces = (listing) =>
+  [...listing.matchAll(/^(\S+)_c crc=\S+ metadatasz=\d+ fnumber=(\d+) ofs=0x([0-9a-f]+) sz=(\d+)/gm)].map(([, path, archive, offset, size]) => ({
+    path,
+    archive: Number(archive),
+    offset: Number.parseInt(offset, 16),
+    size: Number(size),
+  }));
+
+/** Width and height from the head of a compiled texture. Images padded to a power of two also note their real size. */
+export function textureSize(head) {
+  const blocks = 8 + head.readUInt32LE(8);
+  for (let i = 0; i < head.readUInt32LE(12); i++) {
+    const entry = blocks + i * 12;
+    if (head.toString("latin1", entry, entry + 4) !== "DATA") continue;
+    const data = entry + 4 + head.readUInt32LE(entry + 4);
+    const size = [head.readUInt16LE(data + 20), head.readUInt16LE(data + 22)];
+    const extra = data + 32 + head.readUInt32LE(data + 32);
+    for (let n = 0; n < head.readUInt32LE(data + 36); n++) {
+      const item = extra + n * 12;
+      if (item + 12 > head.length || head.readUInt32LE(item) !== 3) continue;
+      const at = item + 4 + head.readUInt32LE(item + 4);
+      if (at + 6 > head.length) continue;
+      const real = [head.readUInt16LE(at + 2), head.readUInt16LE(at + 4)];
+      if (real[0] && real[1] && real[0] <= size[0] && real[1] <= size[1]) return real;
+    }
+    return size;
+  }
+  return undefined;
+}
+
+export async function textureSizes(places, archivePath) {
+  const sizes = {};
+  const byArchive = Map.groupBy(places, (place) => place.archive);
+  await Promise.all(
+    [...byArchive].map(async ([archive, list]) => {
+      const file = await open(archivePath(archive));
+      try {
+        for (const { path, offset, size } of list) {
+          const head = Buffer.alloc(Math.min(size, 4096));
+          await file.read(head, 0, head.length, offset);
+          sizes[path] = textureSize(head);
+        }
+      } finally {
+        await file.close();
+      }
+    }),
+  );
+  return sizes;
+}
+
+/** { "folder/file.ext": value } as { folder: { file: value } }: the folder names would be most of the file otherwise. */
+export function byFolder(files) {
+  const folders = {};
+  for (const path of Object.keys(files).sort()) {
+    const cut = path.lastIndexOf("/");
+    (folders[path.slice(0, cut)] ??= {})[path.slice(cut + 1).replace(/\.[^.]+$/, "")] = files[path];
+  }
+  return folders;
+}
+
+/** Everything the game says about a surface, from its five lists. */
+export function surfaces(texts) {
+  const found = {};
+  for (const text of texts) {
+    for (const { surfacePropertyName: name, ...rest } of parseKv3(text).SurfacePropertiesList) Object.assign((found[name] ??= {}), rest);
+  }
+  return found;
+}
+
+export const collisionRules = (text) => Object.fromEntries(parseKv3(text).collision_properties.map(({ name, ...rest }) => [name, rest]));
+
+/** The mixer: which sounds form a group, how loud each group is per mix, and the layers that change a mix for a while. */
+export function soundMixer(text) {
+  const { MixGroups, SoundMixers, MixLayers } = parseKv3(text);
+  const byGroup = (list) => Object.fromEntries(list.map(({ mixgroup, ...levels }) => [mixgroup, levels]));
+  // Several rules can fill the same group.
+  const groups = {};
+  for (const { name, ...rule } of MixGroups) (groups[name] ??= []).push(present(rule));
+  return {
+    groups,
+    mixers: Object.fromEntries(Object.entries(SoundMixers).map(([name, list]) => [name, byGroup(list)])),
+    layers: Object.fromEntries(Object.entries(MixLayers).map(([name, { Mixers, ...rest }]) => [name, { ...rest, groups: byGroup(Mixers ?? []) }])),
+  };
+}
+
+/** Who says which line when. The words themselves are Valve's text and stay out. */
+export const conversation = (text) =>
+  parseKv3(text)
+    .actors.flatMap((actor) =>
+      actor.channels.flatMap((channel) =>
+        channel.events
+          .filter((event) => event.type === "speak")
+          .map((event) => ({ speaker: actor.name, at: round(event.start_time), for: round(event.end_time - event.start_time), sound: event.param })),
+      ),
+    )
+    .sort((a, b) => a.at - b.at);
+
+export const renamedClasses = (text) => Object.fromEntries(parseKv3(text).m_RenamedSerializers.map(({ m_OldName, m_NewName }) => [m_OldName, m_NewName]));
+
+/** A type table without its own type name. */
+export const plainTable = (text) => Object.fromEntries(Object.entries(parseKv3(text)).filter(([, value]) => value && typeof value === "object"));
+
+/** The same as `eachFile`, on a thread of its own, with one of the readers of art.mjs for every file. */
+export function readArt(cli, args, reader) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./art-worker.mjs", import.meta.url), { workerData: { cli, args, reader } });
+    worker.on("message", resolve);
+    worker.on("error", reject);
+    worker.on("exit", (code) => reject(new Error(`${reader} stopped with ${code} before it was done`)));
+  });
+}

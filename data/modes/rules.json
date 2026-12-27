@@ -1,0 +1,7 @@
+{
+"camp_timer_shown_from": {"distance":15},
+"christmas_broker": {"m_flChristmasBrokerStockMinutesPerTier":[0,7,14,21,28,0],"m_nChristmasBrokerItemPricePerTier":[0,0,0,0,0,0],"m_nChristmasBrokerItemSlotCount":4,"m_nChristmasBrokerActiveItemSlotCount":5,"m_eChristmasBrokerPickAnnouncementMinTier":3,"m_flChristmasBrokerShoppingProtectionTime":45,"m_flChristmasBrokerShoppingProtectionDelay":4,"m_flChristmasBrokerClosedAnnouncementMinutes":1,"m_flChristmasBrokerClosedAnnouncementDuration":8,"set_offers":[{"chance":0.1,"items":["upgrade_ghost_of_christmas_yet_to_come","upgrade_ghost_of_christmas_past","upgrade_ghost_of_christmas_present"]}]},
+"new_player_metrics": {"Bronze":{"m_NetWorth":1000,"m_DamageTaken":6600,"m_BossDamage":300,"m_PlayerDamage":900,"m_LastHits":1,"m_OrbsSecured":1,"m_OrbsDenied":1,"m_AbilitiesUpgraded":1,"m_ModsPurchased":1},"Silver":{"m_NetWorth":1000,"m_DamageTaken":5800,"m_BossDamage":400,"m_PlayerDamage":1400,"m_LastHits":1,"m_OrbsSecured":1,"m_OrbsDenied":1,"m_AbilitiesUpgraded":1,"m_ModsPurchased":1},"Gold":{"m_NetWorth":1000,"m_DamageTaken":5000,"m_BossDamage":600,"m_PlayerDamage":1800,"m_LastHits":1,"m_OrbsSecured":1,"m_OrbsDenied":1,"m_AbilitiesUpgraded":1,"m_ModsPurchased":1},"Platinum":{"m_NetWorth":1000,"m_DamageTaken":4600,"m_BossDamage":700,"m_PlayerDamage":2300,"m_LastHits":1,"m_OrbsSecured":1,"m_OrbsDenied":1,"m_AbilitiesUpgraded":1,"m_ModsPurchased":1}},
+"rift": {"m_flKothRadius":20,"m_flTrailingBonusFullDeficitPercent":20},
+"urn": {"m_flIdolDropHeight":1400,"m_flIdolDropDuration":12.5}
+}

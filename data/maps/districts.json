@@ -1,0 +1,22 @@
+{
+"1": {"key":"map_district_amber","name":"Hidden King","building":"Base"},
+"2": {"key":"map_district_sapphire","name":"Archmother","building":"Base"},
+"3": {"key":"map_district_york","name":"York","building":"Docks"},
+"4": {"key":"map_district_broadway","name":"Broadway","building":"Times Square"},
+"5": {"key":"map_district_park","name":"Greenwich","building":"Central Park"},
+"6": {"key":"map_district_haunted_slums","name":"Haunted Lot"},
+"7": {"key":"map_district_chinatown","name":"Chinatown"},
+"8": {"key":"map_district_fairfax","name":"Plaza"},
+"9": {"key":"map_district_theater","name":"Theater"},
+"10": {"key":"map_district_mid","name":"Mid","building":"Pit"},
+"11": {"key":"map_district_canal","name":"Canal","building":"Park"},
+"12": {"key":"map_district_canal","name":"Canal","building":"York"},
+"13": {"key":"map_district_york","name":"York","building":"Factory"},
+"14": {"key":"map_district_york","name":"York","building":"Stock Exchange"},
+"15": {"key":"map_district_broadway","name":"Broadway","building":"Uptown"},
+"16": {"key":"map_district_broadway","name":"Broadway","building":"Downtown"},
+"17": {"key":"map_district_park","name":"Greenwich","building":"Brownstones"},
+"18": {"key":"map_district_park","name":"Greenwich","building":"Campus"},
+"19": {"key":"map_district_sunkenplaza","name":"Sunken Plaza"},
+"20": {"key":"map_district_chinatown_d","name":"Chinatown","building":"Bell Tower"}
+}

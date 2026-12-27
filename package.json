@@ -1,0 +1,14 @@
+{
+  "name": "deadlock-discoveries",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "refresh": "node tools/refresh.mjs",
+    "check": "node tools/refresh.mjs --check",
+    "schedule": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/schedule.ps1",
+    "unschedule": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/schedule.ps1 -Remove",
+    "test": "node --test tests/*.test.mjs"
+  }
+}

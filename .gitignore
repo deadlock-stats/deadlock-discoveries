@@ -1,0 +1,6 @@
+# Decompiled game files: Valve's content, rebuilt on every refresh
+raw/
+# Downloaded Source 2 Viewer CLI
+tools/bin/
+node_modules/
+refresh.log

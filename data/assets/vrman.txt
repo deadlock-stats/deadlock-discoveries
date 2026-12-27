@@ -1,0 +1,9 @@
+scenes/conversations_vcdlist.vrman_c
+soundevents/soundevents_manifest.vrman_c
+soundevents/soundevents_manifest_citadel.vrman_c
+soundevents/soundevents_manifest_devonly.vrman_c
+soundevents/soundevents_manifest_heroes.vrman_c
+soundevents/soundevents_manifest_tools.vrman_c
+sounds/graphs/mixgraphs.vrman_c
+soundstacks/soundstacks_manifest.vrman_c
+soundstacks/soundstacks_manifest_tools.vrman_c

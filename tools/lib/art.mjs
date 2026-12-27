@@ -1,0 +1,169 @@
+/** Short facts about models, particle effects, materials and animation: numbers, names and references, never the art itself. */
+import { parseKv3, parseModel, present } from "./parse.mjs";
+import { dataOf } from "./speech.mjs";
+import { volumes } from "./world.mjs";
+
+const round = (value) =>
+  typeof value === "number" ? Math.round(value * 1000) / 1000 : Array.isArray(value) ? value.map(round) : value;
+const filled = (object) =>
+  Object.fromEntries(Object.entries(object).filter(([, v]) => v !== undefined && v !== null && v !== "" && !(typeof v === "object" && !Object.keys(v).length)));
+const isZero = (value) => (Array.isArray(value) ? value.every((n) => n === 0) : value === 0);
+const used = (value) => (value === undefined || isZero(value) ? undefined : round(value));
+const unique = (list) => [...new Set(list)];
+
+/** One field out of a printed file. The parser stops after the value, so the rest of a long file costs nothing. */
+function field(text, name, depth = 1) {
+  const head = `\n${"\t".repeat(depth)}${name} = `;
+  const at = text.indexOf(head);
+  return at < 0 ? undefined : parseKv3(text.slice(at + head.length));
+}
+
+const references = (text, extension) => unique([...text.matchAll(/resource(?:_name)?:"([^"]+)"/g)].map(([, path]) => path).filter((path) => path.endsWith(`.${extension}`)));
+
+export function modelDetails(text) {
+  text = text.replaceAll("\r", "");
+  const info = field(text, "m_modelInfo") ?? {};
+  const settings = info.m_keyValueText ? parseKv3(info.m_keyValueText) : {};
+  const prop = settings?.prop_data && filled(Object.fromEntries(Object.entries(settings.prop_data).filter(([, value]) => value !== -1 && value !== false)));
+  const { bones, attachments, hitboxes } = parseModel(text);
+  const corners = (name) => [...text.matchAll(new RegExp(`\\n\\t\\t\\t${name} = \\[ ([^\\]]+) \\]`, "g"))].map(([, list]) => list.split(",").map(Number));
+  const [lows, highs] = [corners("m_vMinBounds"), corners("m_vMaxBounds")];
+  const reach = (points, pick) => round([0, 1, 2].map((axis) => pick(...points.map((point) => point[axis]))));
+  const physics = text.indexOf('Data for block "PHYS"');
+  const [solid] = physics < 0 ? [] : Object.values(volumes(`[1/1] x_c \n${text.slice(physics).split("\n--- Data for block")[0]}`));
+  const lods = field(text, "m_lodGroupSwitchDistances") ?? [];
+  return filled({
+    size: lows.length ? { min: reach(lows, Math.min), max: reach(highs, Math.max) } : undefined,
+    solid: solid && { min: round(solid.min), max: round(solid.max) },
+    mass: used(info.m_flMass),
+    hull: isZero(info.m_vHullMax ?? 0) ? undefined : [round(info.m_vHullMin), round(info.m_vHullMax)],
+    eyes: used(info.m_vEyePosition),
+    surface: info.m_sSurfaceProperty,
+    bones: bones.length || undefined,
+    lod_distances: lods.length > 1 ? round(lods) : undefined,
+    skins: Object.fromEntries((field(text, "m_materialGroups") ?? []).map((group) => [group.m_name, group.m_materials])),
+    mesh_groups: field(text, "m_meshGroups"),
+    skeletons: references(text, "vnmskel"),
+    graphs: references(text, "vnmgraph"),
+    prop,
+    settings: filled(Object.fromEntries(Object.entries(settings ?? {}).filter(([key]) => key !== "prop_data"))),
+    attachments,
+    hitboxes: filled(hitboxes),
+  });
+}
+
+// The engine's numbers for what an effect sets on each particle.
+const ATTRIBUTES = { 1: "lifetime", 3: "radius", 4: "rotation", 5: "rotation_speed", 7: "alpha", 10: "trail_length", 16: "alpha_2", 18: "trail_length" };
+
+/** A number, its random range, or what else drives it. */
+function amount(input) {
+  if (input === undefined || typeof input === "number") return round(input);
+  const kind = input.m_nType?.replace("PF_TYPE_", "").toLowerCase();
+  if (kind === "literal") return round(input.m_flLiteralValue);
+  if (kind?.startsWith("random")) return round([input.m_flRandomMin, input.m_flRandomMax]);
+  return kind;
+}
+
+export function particleDetails(text) {
+  text = text.replaceAll("\r", "");
+  const sets = {};
+  for (const [, block] of text.matchAll(/\n\t\t\t_class = "C_INIT_InitFloat"\n([\s\S]*?)\n\t\t\}/g)) {
+    const name = ATTRIBUTES[/\n\t\t\tm_nOutputField = (\d+)/.exec(`\n${block}`)?.[1] ?? 3];
+    const value = name && field(`\n${block}`, "m_InputValue", 3);
+    if (value !== undefined) sets[name] = amount(value);
+  }
+  const emitters = (field(text, "m_Emitters") ?? []).map((emitter) =>
+    present({
+      count: amount(emitter.m_nParticlesToEmit),
+      rate: amount(emitter.m_flEmitRate),
+      seconds: amount(emitter.m_flEmissionDuration),
+      starts_after: amount(emitter.m_flStartTime),
+    }),
+  );
+  const classes = unique([...text.matchAll(/\n\t\t\t_class = "C_(?:OP|INIT)_(\w+)"/g)].map(([, name]) => name)).sort();
+  return filled({
+    max_particles: field(text, "m_nMaxParticles"),
+    radius: round(field(text, "m_flConstantRadius")),
+    color: field(text, "m_ConstantColor"),
+    lifetime: round(field(text, "m_flConstantLifespan")),
+    sets,
+    emits: emitters.some((emitter) => Object.keys(emitter).length) ? emitters : undefined,
+    parts: classes,
+    children: references(text, "vpcf"),
+    textures: references(text, "vtex"),
+    materials: references(text, "vmat"),
+    models: references(text, "vmdl"),
+  });
+}
+
+export function materialDetails(text) {
+  const data = dataOf(text);
+  const named = (list, key) => Object.fromEntries((list ?? []).map((entry) => [entry.m_name, round(entry[key])]));
+  return filled({
+    shader: data.m_shaderName?.replace(/\.vfx$/, ""),
+    ...named(data.m_stringAttributes, "m_value"),
+    textures: named(data.m_textureParams, "m_pValue"),
+    values: { ...named(data.m_intParams, "m_nValue"), ...named(data.m_floatParams, "m_flValue"), ...named(data.m_vectorParams, "m_value") },
+    changing: unique([...(data.m_dynamicParams ?? []), ...(data.m_dynamicTextureParams ?? [])].map((entry) => entry.m_name)),
+  });
+}
+
+export function skeletonDetails(text) {
+  const data = dataOf(text);
+  const pose = data.m_parentSpaceReferencePose ?? [];
+  return filled({
+    bones: Object.fromEntries(
+      data.m_boneIDs.map((bone, i) => [bone, { ...(data.m_parentIndices[i] >= 0 && { parent: data.m_boneIDs[data.m_parentIndices[i]] }), pose: round(pose[i]) }]),
+    ),
+    low_detail_bones: data.m_numBonesToSampleAtLowLOD,
+    masks: (data.m_maskDefinitions ?? []).map((mask) => mask.m_ID),
+    secondary: (data.m_secondarySkeletons ?? []).map((other) => other.m_skeleton ?? other),
+  });
+}
+
+export function graphDetails(text) {
+  const data = dataOf(text);
+  const nodes = data.m_nodes ?? [];
+  const names = data.m_nodePaths ?? [];
+  const named = (at) => names[at] || at;
+  const kind = (node) => /^CNm(\w+?)(?:Node)?::/.exec(node._class)?.[1];
+  const counts = {};
+  for (const node of nodes) counts[kind(node)] = (counts[kind(node)] ?? 0) + 1;
+  return filled({
+    variation: data.m_variationID === "Default" ? undefined : data.m_variationID,
+    skeleton: data.m_skeleton,
+    parameters: data.m_controlParameterIDs,
+    virtual_parameters: data.m_virtualParameterIDs,
+    states: nodes.filter((node) => kind(node) === "State").map((node) => named(node.m_nNodeIdx)),
+    transitions: nodes.filter((node) => kind(node) === "Transition").map((node) => present({ to: named(node.m_nTargetStateNodeIdx), seconds: round(node.m_flDuration), easing: node.m_blendWeightEasing })),
+    nodes: counts,
+    uses: data.m_resources,
+  });
+}
+
+export function variationDetails(text) {
+  const data = dataOf(text);
+  const { m_variationID, m_skeleton, m_data } = data.m_dataSet;
+  return filled({ graph: data.m_graphDefinition, variation: m_variationID, skeleton: m_skeleton, uses: unique(references(text, "vnmclip").concat(references(text, "vnmgraph"))), slots: m_data?.length });
+}
+
+export function smartPropDetails(text) {
+  const data = dataOf(text);
+  const variables = (data.m_Variables ?? []).map((variable) => [
+    variable.m_VariableName,
+    filled({
+      type: variable._class.replace("CSmartPropVariable_", "").toLowerCase(),
+      label: variable.m_DisplayName,
+      default: round(variable.m_DefaultValue),
+      min: variable.m_flParamaterMinValue ?? variable.m_nParamaterMinValue,
+      max: variable.m_flParamaterMaxValue ?? variable.m_nParamaterMaxValue,
+    }),
+  ]);
+  const paths = unique([...text.matchAll(/"([\w./-]+\.(?:vmdl|vsmart|vmat))"/g)].map(([, path]) => path));
+  return filled({ variables: Object.fromEntries(variables), uses: paths });
+}
+
+export function snapshotDetails(text) {
+  const data = dataOf(text);
+  return filled({ particles: data.num_particles, attributes: (data.attributes ?? []).map((attribute) => attribute.name) });
+}

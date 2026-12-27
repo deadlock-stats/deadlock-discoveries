@@ -1,0 +1,15 @@
+{
+"ConVars": {"snd_envelope_rate":"100","snd_soundmixer_update_maximum_frame_rate":"0"},
+"Engine2": {"HasModAppSystems":"0","Capable64Bit":"1"},
+"Hammer": {"fgd":"base.fgd","DefaultTextureScale":"0.250000","DefaultSolidEntity":"trigger_multiple","DefaultPointEntity":"info_player_start","NavMarkupEntity":"func_nav_markup"},
+"MaterialSystem2": {"RenderModes":{"game":["Default","Depth","ProjectionDepth","PrepassLight","FullDeferredLight","DeferredGather","Forward"],"tools":["ToolsVis","ToolsWireframe","ToolsUtil"]}},
+"Memory": {"EstimatedMaxCPUMemUsageMB":"1","EstimatedMinGPUMemUsageMB":"1"},
+"ModelDoc": {"models_gamedata":"models_base.fgd","features":"animgraph"},
+"RenderPipelineAliases": {"Tools":"Forward","EnvMapBake":"Forward"},
+"ResourceCompiler": {},
+"SoundTool": {"DefaultSoundEventType":"core_simple_3d"},
+"ToolsEnvironment": {"Engine":"Source 2","ToolsDir":"../sdktools"},
+"game": "Core",
+"title": "Core",
+"type": "singleplayer_only"
+}

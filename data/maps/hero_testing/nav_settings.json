@@ -1,0 +1,22 @@
+{
+"analyzed": true,
+"cell_height": 2,
+"cell_size": 1.5,
+"gravity_follows_rotation": false,
+"hulls": {"0":{"enabled":true,"short_height_enabled":false,"short_height":35.5,"border_erosion":-1,"radius":24,"height":84,"max_climb":15.5,"max_slope":50,"max_jump_down_dist":2000,"max_jump_horiz_dist_base":68,"max_jump_up_dist":0},"1":{"enabled":true,"short_height_enabled":false,"short_height":35.5,"border_erosion":-1,"radius":32,"height":84,"max_climb":15.5,"max_slope":50,"max_jump_down_dist":2000,"max_jump_horiz_dist_base":68,"max_jump_up_dist":0},"2":{"enabled":true,"short_height_enabled":false,"short_height":35.5,"border_erosion":-1,"radius":220,"height":84,"max_climb":40,"max_slope":50,"max_jump_down_dist":2000,"max_jump_horiz_dist_base":68,"max_jump_up_dist":0}},
+"max_edge_error": 51,
+"max_edge_length": 1200,
+"max_sample_error": 2,
+"merged_region_size": 20,
+"mesh_sample_distance": 120,
+"min_region_size": 8,
+"nav_gen_version": 12,
+"number_of_areas": 6788,
+"number_of_ladders": 0,
+"small_area_on_edge_removal": 81,
+"sub_version": 0,
+"tile_size": 128,
+"use_project_defaults": true,
+"version": 35,
+"verts_per_poly": 4
+}

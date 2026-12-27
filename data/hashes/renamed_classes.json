@@ -1,0 +1,10 @@
+{
+"CCitadel_BreakableDroppedGoldPickup": "CCitadel_Pickup_AssignedCurrencies",
+"CCitadel_BreakableDroppedNecroPickup": "CCitadel_Pickup_NecroDeath",
+"CCitadel_BreakablePropGoldPickup": "CCitadel_Pickup_Gold",
+"CCitadel_BreakablePropHealthPickup": "CCitadel_Pickup_Health",
+"CCitadel_BreakablePropModifierPickup": "CCitadel_Pickup_Modifier",
+"CCitadel_Pickup_AssignedGold": "CCitadel_Pickup_AssignedCurrencies",
+"CCitadel_PunchablePowerup": "CCitadel_Pickup",
+"CitadelTrooperMinimap": "CCitadelTrooperMinimap"
+}

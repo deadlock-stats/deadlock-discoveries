@@ -1,0 +1,11 @@
+pulse/maps/dev/bobb/bobb_test.vpulse_c
+pulse/maps/dev/trooper_path_test.vpulse_c
+pulse/maps/dl_hideout.vpulse_c
+pulse/maps/dl_midtown.vpulse_c
+pulse/maps/hideout_sandbox.vpulse_c
+pulse/maps/prefabs/gameplay/basketball_hoop.vpulse_c
+pulse/maps/prefabs/gameplay/bell_tower.vpulse_c
+pulse/maps/prefabs/gameplay/small_route.vpulse_c
+pulse/maps/prefabs/gameplay/souls_dealer.vpulse_c
+pulse/maps/prefabs/gameplay/theater_camp.vpulse_c
+pulse/maps/prefabs/shop.vpulse_c

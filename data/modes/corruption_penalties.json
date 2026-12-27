@@ -1,0 +1,13 @@
+{
+"BulletResist": {"weight":1,"effects":[{"stat":"BULLET_AND_MELEE_RESIST_REDUCTION","per_tier":[-3,-4,-5,-6,0]}]},
+"FireRate": {"weight":1,"effects":[{"stat":"FIRE_RATE","per_tier":[-4,-6,-8,-10,0]}]},
+"Health": {"weight":1,"effects":[{"stat":"HEALTH_MAX","per_tier":[-60,-90,-120,-150,0]}]},
+"MoveSpeed": {"weight":1,"effects":[{"stat":"MOVEMENT_SPEED_MAX","per_tier":["-0.4m","-0.6m","-0.8m","-1m",0]}]},
+"Stamina": {"weight":0.65,"effects":[{"stat":"STAMINA","per_tier":[0,0,0,-1,0]},{"stat":"STAMINA_REGEN_PER_SECOND_PERCENTAGE","per_tier":[-6,-8,-12,0,0]}]},
+"TechCooldown": {"weight":1,"effects":[{"stat":"COOLDOWN_REDUCTION_PERCENTAGE","per_tier":[-3,-4,-5,-6,0]}]},
+"TechDuration": {"weight":1,"effects":[{"stat":"BONUS_ABILITY_DURATION_PERCENTAGE","per_tier":[-2,-4,-6,-8,0]}]},
+"TechPower": {"weight":1,"effects":[{"stat":"TECH_POWER","per_tier":[-5,-10,-13,-17,0]}]},
+"TechRange": {"weight":1,"effects":[{"stat":"TECH_RANGE_PERCENT","per_tier":[-4,-6,-8,-10,0]},{"stat":"TECH_RADIUS_PERCENT","per_tier":[-4,-6,-8,-10,0]}]},
+"TechResist": {"weight":1,"effects":[{"stat":"TECH_RESIST_REDUCTION","per_tier":[-3,-4,-5,-6,0]}]},
+"WeaponDamage": {"weight":1,"effects":[{"stat":"WEAPON_DAMAGE_INCREASE","per_tier":[-6,-10,-14,-18,0]}]}
+}

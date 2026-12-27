@@ -1,0 +1,6 @@
+{
+"citadel_breakable_prop_tough_crate": {"code_class":"citadel_breakable_prop","drop_chance":100,"heavy_melee_only":true,"pickups":{"big_gold_pickup":1}},
+"citadel_breakable_prop_wooden_crate": {"code_class":"citadel_breakable_prop","drop_chance":60,"pickups":{"small_gold_pickup":1}},
+"citadel_item_powerup_spawner": {"first_spawn":300,"respawn":300,"pickups":{"gun_powerup_pickup":1,"survival_powerup_pickup":1,"casting_powerup_pickup":1,"movement_powerup_pickup":1}},
+"citadel_pickup_floating_health": {"code_class":"citadel_pickup_spawner","respawn":120,"pickups":{"citadel_pickup_health_float_in_world":1}}
+}

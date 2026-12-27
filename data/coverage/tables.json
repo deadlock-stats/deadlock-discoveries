@@ -1,0 +1,9 @@
+{
+"abilities": {"entries":576,"released":334,"fields":3010,"fields_in_data":3008,"fields_not_in_data":["_editor","m_SpreadParticle"]},
+"generic_data": {"entries":63,"released":62,"fields":252,"fields_in_data":252},
+"heroes": {"entries":69,"released":44,"fields":126,"fields_in_data":124,"fields_not_in_data":["m_mapWIPAbilities","m_strWIPModelName"]},
+"items": {"entries":345,"released":242,"fields":873,"fields_in_data":872,"fields_not_in_data":["_editor"]},
+"misc": {"entries":155,"released":118,"fields":333,"fields_in_data":331,"fields_not_in_data":["_editor","m_AbilityProjectile"]},
+"modifiers": {"entries":119,"released":115,"fields":286,"fields_in_data":285,"fields_not_in_data":["_editor"]},
+"npc_units": {"entries":99,"released":94,"fields":730,"fields_in_data":729,"fields_not_in_data":["m_strWIPModelName"]}
+}
