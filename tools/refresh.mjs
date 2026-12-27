@@ -41,6 +41,7 @@ import {
   trackedStats,
 } from "./lib/reference.mjs";
 import { closure, filesOf, namedFiles, references, reversed, unreferenced } from "./lib/links.mjs";
+import { toJson } from "./lib/layout.mjs";
 import { fontDetails, original, steamFiles, videoDetails } from "./lib/loose.mjs";
 import { archivePlaces, byFolder, clipDetails, collisionRules, conversation, eachFile, plainTable, readArt, renamedClasses, shares, soundMixer, soundFiles, soundLength, soundValues, surfaces, textures } from "./lib/media.mjs";
 import { cleanName, keyBindings, matchConfig, parseVdf, serverRegions, videoPreset } from "./lib/settings.mjs";
@@ -1056,10 +1057,6 @@ async function trackerTables(game, isHidden) {
 
 const readJson = async (path) => (existsSync(path) ? JSON.parse(await readFile(path, "utf8")) : undefined);
 
-/** One entry per line: git diffs stay readable. */
-const toJson = (table) =>
-  `{\n${Object.entries(sorted(table)).map(([key, value]) => `${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(",\n")}\n}\n`;
-
 function compare(before, after) {
   if (!before) return undefined;
   const added = Object.keys(after).filter((key) => !(key in before));
@@ -1141,11 +1138,11 @@ async function main() {
       report.push("");
     }
     await mkdir(dirname(file), { recursive: true });
-    await writeFile(`${file}.tmp`, toJson(table));
+    await writeFile(`${file}.tmp`, toJson(sorted(table)));
     await rename(`${file}.tmp`, file);
   }
-  await rm(join(DATA, "assets"), { recursive: true, force: true });
   await mkdir(join(DATA, "assets"), { recursive: true });
+  for (const file of await readdir(join(DATA, "assets"))) if (file.endsWith(".txt")) await rm(join(DATA, "assets", file));
   for (const [extension, list] of Object.entries(assets)) {
     await writeFile(join(DATA, "assets", `${extension}.txt`), `${list.sort().join("\n")}\n`);
   }
