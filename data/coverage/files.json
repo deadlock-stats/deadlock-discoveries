@@ -30,12 +30,12 @@
 "vrr": {"files":124,"released":109,"in_data":["speech/rules","speech/conditions","speech/priorities"],"not_in_data":"what is said"},
 "vsmart": {"files":297,"released":297,"in_data":["models/smart_props"],"not_in_data":"how the parts are put together"},
 "vsnap": {"files":149,"released":149,"in_data":["effects/snapshots"],"not_in_data":"the points"},
-"vsnd": {"files":95917,"released":93968,"in_data":["sounds/lengths","sounds/loops","sounds/formats"],"not_in_data":"the sound: the art itself is Valve's"},
+"vsnd": {"files":95917,"released":93968,"in_data":["sounds/lengths","sounds/loudness","sounds/loops","sounds/formats"],"not_in_data":"the sound: the art itself is Valve's"},
 "vsndevts": {"files":161,"released":145,"in_data":["sounds/soundevents"]},
 "vsndstck": {"files":56,"released":56,"in_data":["sounds/stacks"]},
 "vsurf": {"files":1,"released":1,"in_data":["physics/surfaces"]},
 "vsvg": {"files":656,"released":654,"in_data":["interface/icons"],"not_in_data":"the drawing: the art itself is Valve's"},
-"vtex": {"files":15097,"released":14809,"in_data":["images/sizes"],"not_in_data":"the image: the art itself is Valve's"},
+"vtex": {"files":15097,"released":14809,"in_data":["images/sizes","images/looks"],"not_in_data":"the image: the art itself is Valve's"},
 "vts": {"files":6,"released":6,"not_in_data":"scripts of the interface: Valve's code"},
 "vxml": {"files":452,"released":445,"in_data":["interface/panels"],"not_in_data":"the markup: Valve's code"}
 }

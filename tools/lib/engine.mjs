@@ -56,6 +56,56 @@ export function iconSize(text) {
   return width && [Number(width), Number(height)];
 }
 
+/** The classes a map can hold, from the tracker's dump: fields, inputs and outputs, without the help texts. */
+export function entityClasses(text) {
+  const found = {};
+  let entry;
+  let field;
+  let code;
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    const [, kind, bases, name] = /^@(\w+)\s+(?:base\(([^)]*)\)\s*)?= (\S+)/.exec(line) ?? [];
+    if (name) {
+      entry = found[name] = { code_class: code, abstract: kind === "BaseClass" || undefined, base: bases?.split(/,\s*/) };
+      code = undefined;
+      continue;
+    }
+    const comment = /^\/\/ (\w+)(?:,.*)?$/.exec(line);
+    if (comment && !raw.startsWith("\t")) code = comment[1];
+    if (!entry) continue;
+    const [, way, action, value] = /^(input|output)\s+(\w+)\((\w*)\)/.exec(line) ?? [];
+    const [, key, type] = (!way && /^([\w.]+)\((\w+)\)/.exec(line)) || [];
+    const [, choice, label] = /^"?(-?[\w.]+)"? : "([^"]*)"$/.exec(line) ?? [];
+    if (way) (entry[`${way}s`] ??= {})[action] = value;
+    else if (key) (entry.fields ??= {})[(field = key)] = type;
+    else if (choice !== undefined && field) {
+      if (typeof entry.fields[field] === "string") entry.fields[field] = {};
+      entry.fields[field][choice] = label;
+    }
+  }
+  return JSON.parse(JSON.stringify(found));
+}
+
+/** The channels the engine writes its log to, with the level and colour they start with. */
+export const logChannels = (text) =>
+  Object.fromEntries(
+    [...text.matchAll(/^(.+?) \(verbosity: (\w+)(?:, ([^)]*?))?, color: ([0-9A-F]{8})\)\r?$/gm)].map(([, name, verbosity, flags, color]) => [
+      name,
+      { verbosity, ...(flags && { flags: flags.split(", ") }), ...(color !== "00000000" && { color: `#${color.toLowerCase()}` }) },
+    ]),
+  );
+
+/** The interfaces each of the game's libraries offers. */
+export function interfaces(text) {
+  const found = {};
+  let library;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\S/.test(line)) found[(library = line.trim())] = [];
+    else if (line.trim()) found[library].push(line.trim());
+  }
+  return found;
+}
+
 /** gameinfo.gi without the folders to load from: those are where players add their mods. */
 export function engineSettings(text) {
   const { GameInfo } = parseVdf(text);

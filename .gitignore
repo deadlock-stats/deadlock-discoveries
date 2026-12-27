@@ -4,3 +4,5 @@ raw/
 tools/bin/
 node_modules/
 refresh.log
+# Copy of the tracker's old tables, for the history
+cache/

@@ -42,6 +42,12 @@ test("a model's size spans all its meshes, and settings left at the engine's def
   assert.deepEqual(modelDetails(text), { size: { min: [-1, -5, 0], max: [1, 1, 9] }, surface: "wood", prop: { base: "Wooden.Small" } });
 });
 
+test("triangles are counted for each level of detail a mesh is drawn in", () => {
+  const mesh = (vertices, indices) => `--- Data for block "MDAT" ---\n{\n\t\t\tm_nVertexCount = ${vertices}\n\t\t\tm_nIndexCount = ${indices}\n}\n`;
+  const text = `${mesh(100, 300)}${mesh(10, 30)}${file("{\n\tm_refLODGroupMasks = [ 1, 3 ]\n\tm_lodGroupSwitchDistances = [ 0.0, 14.0 ]\n}")}`;
+  assert.deepEqual(modelDetails(text), { triangles: [110, 10], vertices: [110, 10], lod_distances: [0, 14] });
+});
+
 test("a material lists its shader, textures and values by name", () => {
   const text = file(
     '{ m_shaderName = "pbr.vfx" m_intParams = [ { m_name = "g_bOn" m_nValue = 0 } ] m_floatParams = [ { m_name = "g_flRough" m_flValue = 0.12345 } ] m_vectorParams = [ ] m_textureParams = [ { m_name = "g_tColor" m_pValue = resource:"a.vtex" } ] m_stringAttributes = [ { m_name = "PhysicsSurfaceProperties" m_value = "rock" } ] m_dynamicParams = [ { m_name = "g_vScroll" } ] }',

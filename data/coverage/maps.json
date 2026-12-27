@@ -1,0 +1,19 @@
+{
+"dat": {"files":41,"not_in_data":"light for moving things: a baked field of the whole map"},
+"dimensions": {"files":3,"not_in_data":"leftovers of building the map"},
+"kv3": {"files":7,"not_in_data":"leftovers of building the map"},
+"nav": {"files":11,"in_data":["maps/*/nav_areas","maps/*/nav_corners","maps/*/nav_settings"]},
+"navflowmap": {"files":3,"in_data":["maps/*/nav_graph"]},
+"navspace": {"files":2,"not_in_data":"the space for flying NPCs: a baked field of the whole map"},
+"sapaths": {"files":1,"not_in_data":"the ways sound takes: a baked field of the whole map"},
+"sareverb": {"files":1,"not_in_data":"echo: a baked field of the whole map"},
+"vents": {"files":173,"in_data":["maps/*/entities","maps/*/entity_fields","maps/scenes"]},
+"vmap": {"files":159,"not_in_data":"a head that only names the other files, in links/uses"},
+"vmdl": {"files":3385,"in_data":["maps/*/entities (size of the triggers)"],"not_in_data":"the parts of the level: Valve's artwork"},
+"vphys": {"files":2,"not_in_data":"the collision of the level: Valve's artwork"},
+"vrman": {"files":329,"not_in_data":"a list of the files to load, in links/uses"},
+"vtex": {"files":476,"not_in_data":"baked light"},
+"vvis": {"files":159,"not_in_data":"what can be seen from where: a baked field of the whole map"},
+"vwnod": {"files":159,"not_in_data":"where the parts of the level stand: Valve's artwork"},
+"vwrld": {"files":159,"not_in_data":"where the parts of the level stand: Valve's artwork"}
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { archivePlaces, byFolder, clipDetails, conversation, eachFile, shares, soundFiles, soundLength, soundMixer, textureSize } from "../tools/lib/media.mjs";
+import { archivePlaces, byFolder, clipDetails, conversation, eachFile, shares, soundFiles, soundLength, soundMixer, textureLook, textureSize } from "../tools/lib/media.mjs";
 
 const never = () => false;
 
@@ -23,6 +23,9 @@ test("a sound gives its seconds, and its loop only when it has one", () => {
   assert.deepEqual(soundLength(sound(44100, 0)), { seconds: 2, loop: [1, 2] });
   assert.deepEqual(soundLength(sound(0, 66150)), { seconds: 2, loop: [0, 1.5] });
   assert.equal(soundLength("m_nChannels = 2"), undefined);
+  const curve = (name) => `${name} = \n\t{\n\t\tm_curve = \n\t\t{\n\t\t\tm_spline = \n\t\t\t[\n\t\t\t\t{\n\t\t\t\t\tx = 0.0\n\t\t\t\t\ty = 0.25\n\t\t\t\t},\n\t\t\t\t{\n\t\t\t\t\tx = 0.05\n\t\t\t\t\ty = 0.75\n\t\t\t\t},\n\t\t\t]`;
+  assert.deepEqual(soundLength(`${sound(-1, 0)}\n${curve("m_pEnvelopeAnalyzer")}`).loudness, [0.5, 0.75]);
+  assert.equal(soundLength(`${sound(-1, 0)}\nm_pEnvelopeAnalyzer = null\n${curve("m_curve3")}`).loudness, undefined);
   assert.equal(soundLength(`${sound(-1, 0)}\nm_nChannels = 1\nm_nFormat = "MP3"`).format, "MP3 44100 Hz 1 ch");
 });
 
@@ -77,6 +80,17 @@ function texture(width, height, real) {
 test("a padded image gives its real size", () => {
   assert.deepEqual(textureSize(texture(512, 256)), [512, 256]);
   assert.deepEqual(textureSize(texture(512, 512, [280, 380])), [280, 380]);
+});
+
+test("an image gives its format, its steps of size and its average colour", () => {
+  const head = texture(512, 256);
+  const data = head.indexOf("DATA") + 4 + head.readUInt32LE(head.indexOf("DATA") + 4);
+  head.writeUInt16LE(0x10, data + 2);
+  [0.5, 0.25, 0, 1].forEach((value, i) => head.writeFloatLE(value, data + 4 + i * 4));
+  head.writeUInt16LE(1, data + 24);
+  head.writeUInt8(20, data + 26);
+  head.writeUInt8(9, data + 27);
+  assert.deepEqual(textureLook(head), { format: "BC7", mips: 9, color: [0.5, 0.25, 0, 1], cube: true });
 });
 
 test("files are found in their archive", () => {

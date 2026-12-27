@@ -1,0 +1,22 @@
+{
+"controller actions": {"files":1,"in_data":["settings/steam_input"]},
+"controller layouts": {"files":11,"in_data":["settings/controllers"]},
+"default keys": {"files":3,"in_data":["settings/default_keys"]},
+"engine settings": {"files":19,"in_data":["engine/game_settings","engine/core_settings"],"not_in_data":"the short files that switch to another language"},
+"engine texts": {"files":22,"in_data":["names/engine_text_keys"],"not_in_data":"the texts"},
+"engine texts in other languages": {"files":56,"in_data":["names/engine_text_keys (the English file has the same keys)"]},
+"font rules": {"files":25,"not_in_data":"standard rules for drawing fonts"},
+"fonts": {"files":82,"in_data":["files/fonts"],"not_in_data":"the font itself"},
+"licenses": {"files":1,"not_in_data":"licenses of code by others"},
+"main archives": {"files":366,"in_data":["assets/*","engine/files","coverage/files"]},
+"maps": {"files":153,"in_data":["maps/*","coverage/maps"]},
+"match settings": {"files":15,"in_data":["settings/match_configs"],"not_in_data":"files for tools and tests"},
+"mouse pointers and icons": {"files":6,"not_in_data":"images: the art itself is Valve's"},
+"programs": {"files":99,"in_data":["console/*","engine/interfaces","engine/log_channels","engine/entity_classes_*"],"not_in_data":"a program file"},
+"setting templates": {"files":6,"not_in_data":"empty templates, and a list of bones for Valve's film tool"},
+"shaders": {"files":8,"in_data":["engine/shaders"],"not_in_data":"the shaders: Valve's code"},
+"texts": {"files":406,"in_data":["names/*","names/text_keys"],"not_in_data":"descriptions and lore: Valve's writing"},
+"the editor": {"files":2614,"not_in_data":"pictures and settings of Valve's editor, not of the game"},
+"version": {"files":1,"in_data":["meta.json"]},
+"videos": {"files":31,"in_data":["files/videos"],"not_in_data":"the video: the art itself is Valve's"}
+}

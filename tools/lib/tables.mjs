@@ -1,9 +1,9 @@
 /** The game's tables with every field, next to the prepared ones. */
 
 // Drafts for coming models and abilities, and notes of Valve's editor.
-const DRAFTS = new Set(["m_mapWIPAbilities", "m_strWIPModelName", "_editor", "generic_data_type"]);
+export const DRAFTS = new Set(["m_mapWIPAbilities", "m_strWIPModelName", "_editor", "generic_data_type"]);
 // An entry names the abstract entries it is built on; they are not content of their own.
-const BASES = new Set(["_base", "_multibase"]);
+export const BASES = new Set(["_base", "_multibase"]);
 
 /** A copy of a value without drafts and without anything `isOut` recognises as not released. */
 export function complete(value, isOut) {
@@ -30,7 +30,8 @@ export function remembered(test) {
 // The game's code creates these in every match, so no file leads to them.
 const MADE_BY_CODE = /^(xp_orb(_\w+)?|dropped_soul_orb|citadel_pickup_soulbag|citadel_item_pickup_(rejuv|idol)|medic_trooper_\w+|citadel_item_koth_spawner|citadel_koth_cashin|citadel_pickup_spawner)$/;
 
-function* texts(value) {
+/** Every key and string inside a value. */
+export function* texts(value) {
   if (typeof value === "string") yield value;
   else if (value && typeof value === "object") for (const [key, child] of Object.entries(value)) yield* [key, ...texts(child)];
 }

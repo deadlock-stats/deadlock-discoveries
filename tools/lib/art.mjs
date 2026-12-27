@@ -29,9 +29,18 @@ export function modelDetails(text) {
   const corners = (name) => [...text.matchAll(new RegExp(`\\n\\t\\t\\t${name} = \\[ ([^\\]]+) \\]`, "g"))].map(([, list]) => list.split(",").map(Number));
   const [lows, highs] = [corners("m_vMinBounds"), corners("m_vMaxBounds")];
   const reach = (points, pick) => round([0, 1, 2].map((axis) => pick(...points.map((point) => point[axis]))));
+  const lods = field(text, "m_lodGroupSwitchDistances") ?? [];
+  // One block per mesh, in the order of the list that says for which levels of detail it is drawn.
+  const meshes = text.split('--- Data for block "').filter((block) => block.startsWith("MDAT"));
+  const levels = (field(text, "m_refLODGroupMasks") ?? []).map(Number);
+  const drawn = (name, share = 1) =>
+    meshes.length && meshes.length === levels.length
+      ? Array.from({ length: Math.max(1, lods.length) }, (_, level) =>
+          meshes.reduce((sum, mesh, i) => (Math.floor(levels[i] / 2 ** level) % 2 ? sum + [...mesh.matchAll(new RegExp(`${name} = (\\d+)`, "g"))].reduce((all, [, n]) => all + Number(n), 0) / share : sum), 0),
+        )
+      : undefined;
   const physics = text.indexOf('Data for block "PHYS"');
   const [solid] = physics < 0 ? [] : Object.values(volumes(`[1/1] x_c \n${text.slice(physics).split("\n--- Data for block")[0]}`));
-  const lods = field(text, "m_lodGroupSwitchDistances") ?? [];
   return filled({
     size: lows.length ? { min: reach(lows, Math.min), max: reach(highs, Math.max) } : undefined,
     solid: solid && { min: round(solid.min), max: round(solid.max) },
@@ -40,6 +49,8 @@ export function modelDetails(text) {
     eyes: used(info.m_vEyePosition),
     surface: info.m_sSurfaceProperty,
     bones: bones.length || undefined,
+    triangles: drawn("m_nIndexCount", 3),
+    vertices: drawn("m_nVertexCount"),
     lod_distances: lods.length > 1 ? round(lods) : undefined,
     skins: Object.fromEntries((field(text, "m_materialGroups") ?? []).map((group) => [group.m_name, group.m_materials])),
     mesh_groups: field(text, "m_meshGroups"),

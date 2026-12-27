@@ -20,9 +20,10 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { defaultBuilds } from "./lib/builds.mjs";
 import { castDetails, corruptionPenalties, heroDetails, itemDetails, matchRules, seasonalEvents, streetBrawl } from "./lib/details.mjs";
-import { fileCoverage, newTypes, tableCoverage } from "./lib/coverage.mjs";
-import { engineSettings, iconSize, panelFacts, plainFile, styleFacts, tidy } from "./lib/engine.mjs";
+import { fileCoverage, looseCoverage, mapCoverage, newTypes, tableCoverage } from "./lib/coverage.mjs";
+import { engineSettings, entityClasses, iconSize, interfaces, logChannels, panelFacts, plainFile, styleFacts, tidy } from "./lib/engine.mjs";
 import { levels, pickups, rewards, shop, weaponOf } from "./lib/economy.mjs";
+import { byUpdate, changedFields, readHistory, trackerCopy } from "./lib/history.mjs";
 import { classId } from "./lib/hash.mjs";
 import { parseConsole, parseEntities, parseGameEvents, parseKv3, parseModel, parseTokens } from "./lib/parse.mjs";
 import {
@@ -38,11 +39,13 @@ import {
   shopGroups,
   trackedStats,
 } from "./lib/reference.mjs";
-import { archivePlaces, byFolder, clipDetails, collisionRules, conversation, eachFile, plainTable, readArt, renamedClasses, shares, soundMixer, soundFiles, soundLength, soundValues, surfaces, textureSizes } from "./lib/media.mjs";
+import { closure, filesOf, namedFiles, references, reversed, unreferenced } from "./lib/links.mjs";
+import { fontDetails, original, steamFiles, videoDetails } from "./lib/loose.mjs";
+import { archivePlaces, byFolder, clipDetails, collisionRules, conversation, eachFile, plainTable, readArt, renamedClasses, shares, soundMixer, soundFiles, soundLength, soundValues, surfaces, textures } from "./lib/media.mjs";
 import { cleanName, keyBindings, matchConfig, parseVdf, serverRegions, videoPreset } from "./lib/settings.mjs";
 import { navGraph, navMesh, navSettings } from "./lib/nav.mjs";
 import { dataOf, speech } from "./lib/speech.mjs";
-import { complete, reachable, remembered } from "./lib/tables.mjs";
+import { complete, reachable, remembered, texts } from "./lib/tables.mjs";
 import { districts, entityDetails, entityFields, entityLinks, lanes, volumes } from "./lib/world.mjs";
 import { releasedContent } from "./lib/release.mjs";
 import { heroScaling, perBoon, scalingTable } from "./lib/scaling.mjs";
@@ -51,10 +54,15 @@ const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = join(ROOT, "data");
 const RAW = join(ROOT, "raw");
+const CACHE = join(ROOT, "cache");
 const APP_ID = "1422450";
 // The match map comes first: camps and pickups are taken from it.
 const MAPS = ["dl_midtown", "dl_hideout", "hero_testing", "new_player_basics"];
+// The file types that can name others. Sounds are read on their own, images never do.
+const LINKING = "vmat_c,vmdl_c,vpcf_c,vnmclip_c,vnmgraph_c,vnmskel_c,vnmvar_c,vsnap_c,vsmart_c,vxml_c,vcss_c,vts_c,vsndevts_c,vdata_c,vpulse_c,vsurf_c,vmix_c,vsndstck_c,vpost_c,vrr_c,vcd_c,vrman_c,vdsp_c";
 const HERO_MODELS = ["models/hero_bones", "models/hero_attachments", "models/hero_hitboxes"];
+// Steam's packages of the game: programs, client, content.
+const DEPOTS = [1422451, 1422452, 1422456];
 const TRACKER = "https://raw.githubusercontent.com/SteamTracking/GameTracking-Deadlock/master/";
 
 // Pinned: a new release can change the text output the parsers read.
@@ -138,6 +146,11 @@ const MINIMUM = {
   "animations/clips": 100,
   "animations/tagged_sounds": 20,
   "images/sizes": 200,
+  "images/looks": 200,
+  "sounds/loudness": 500,
+  "links/uses": 20000,
+  "links/used_by": 20000,
+  "links/heroes": 30,
   "physics/surfaces": 30,
   "physics/collision_rules": 8,
   "physics/breakables": 30,
@@ -159,6 +172,21 @@ const MINIMUM = {
   "models/hero_bones": 30,
   "models/hero_attachments": 30,
   "models/hero_hitboxes": 30,
+};
+// These come from GitHub, so they are only checked when they are there.
+const MINIMUM_ONLINE = {
+  "engine/log_channels": 50,
+  "engine/interfaces": 20,
+  "engine/entity_classes_server": 500,
+  "engine/entity_classes_client": 200,
+  "files/loose": 1000,
+  "files/videos": 10,
+  "files/fonts": 30,
+  "names/engine_text_keys": 10,
+  "history/heroes": 30,
+  "history/abilities": 200,
+  "history/items": 150,
+  "history/updates": 300,
 };
 // The same for a field that would otherwise go missing without a trace.
 const MINIMUM_WITH = [
@@ -251,6 +279,9 @@ async function pool(list, size, work) {
   return results;
 }
 
+/** The files of an archive, from `-l`. */
+const pathsIn = (listing) => [...listing.matchAll(/^(.+?\.[a-z0-9_]+) CRC:/gm)].map(([, path]) => path);
+
 /** Every file under a folder, with forward slashes. */
 const filesIn = async (folder) => (await readdir(folder, { recursive: true })).map((file) => file.replaceAll("\\", "/")).sort();
 
@@ -330,16 +361,27 @@ async function build(game, cli, version) {
   const [heroTable, abilityTable, npcTable, modifierTable, generic, miscTable] = await Promise.all(
     ["scripts/heroes", "scripts/abilities", "scripts/npc_units", "scripts/modifiers", "scripts/generic_data", "scripts/misc"].map(table),
   );
-  const paths = [...listing.stdout.matchAll(/^(.+?\.[a-z0-9_]+) CRC:/gm)].map(([, path]) => path);
+  const paths = pathsIn(listing.stdout);
   // Lengths are printed file by file, so the folders are shared out over several processes.
   const lengths = {};
+  const uses = {};
+  const historyRead = flags.has("--offline")
+    ? undefined
+    : trackerCopy(join(CACHE, "tracker.git"))
+        .then((head) => readHistory(join(CACHE, "tracker.git"), head))
+        .catch((error) => say(`Note: history not refreshed (${error.message})`));
   const clips = {};
   const scan = (folder, extension, block, onFile) => eachFile(cli, ["-i", pak, "-f", folder, "-e", extension, "-b", block], onFile);
   const measured = Promise.all([
-    ...shares(paths.filter((path) => path.endsWith(".vsnd_c")), 5).map((folders) => scan(folders, "vsnd_c", "CTRL", (path, text) => (lengths[path] = soundLength(text)))),
+    ...shares(paths.filter((path) => path.endsWith(".vsnd_c")), 5).map((folders) => scan(folders, "vsnd_c", "CTRL", (path, text) => {
+      lengths[path] = soundLength(text);
+      // Some sounds only blend others.
+      const found = references(text);
+      if (found.length) uses[path] = found;
+    })),
     ...shares(paths.filter((path) => path.endsWith(".vnmclip_c")), 3).map((folders) => scan(folders, "vnmclip_c", "DATA", (path, text) => (clips[path] = clipDetails(text, release.isHidden)))),
     s2v(["-i", pak, "--vpk_dir", "-e", "vtex_c"]).then(({ stdout }) =>
-      textureSizes(archivePlaces(stdout), (archive) => join(citadel, `pak01_${String(archive).padStart(3, "0")}.vpk`)),
+      textures(archivePlaces(stdout), (archive) => join(citadel, `pak01_${String(archive).padStart(3, "0")}.vpk`)),
     ),
   ]);
   const sceneMaps = (await filesIn(join(citadel, "maps"))).filter((file) => file.endsWith(".vpk") && !MAPS.includes(file.slice(0, -4)));
@@ -349,6 +391,21 @@ async function build(game, cli, version) {
     pool(await readdir(join(RAW, "nav", "maps")), 4, async (file) => [file, (await s2v(["-i", join(RAW, "nav", "maps", file)])).stdout]),
   ]);
   mapsRead.catch(() => {});
+  const mapFiles = [];
+  const linksRead = Promise.all([
+    eachFile(cli, ["-i", pak, "-e", LINKING, "-b", "RERL"], (path, text) => (uses[path] = references(text))),
+    // A map is cut into thousands of parts, so its own files stand together under the map's name.
+    pool([...MAPS.map((map) => `${map}.vpk`), ...sceneMaps], 6, async (file) => {
+      const archive = join(citadel, "maps", file);
+      const outside = new Set();
+      await eachFile(cli, ["-i", archive, "-e", "vmdl_c,vmap_c,vwrld_c,vwnod_c,vrman_c,vents_c", "-b", "RERL"], (path, text) => references(text).forEach((used) => outside.add(used)));
+      const own = pathsIn((await s2v(["-i", archive, "-l"])).stdout).map((path) => path.replace(/_c$/, ""));
+      mapFiles.push(...own);
+      for (const path of own) outside.delete(path);
+      uses[`maps/${file.replace(".vpk", ".vmap")}`] = [...outside];
+    }),
+  ]);
+  linksRead.catch(() => {});
   const talk = {};
   const talkRead = eachFile(cli, ["-i", pak, "-e", "vrr_c", "-b", "DATA"], (path, text) => (talk[path] = dataOf(text)));
   talkRead.catch(() => {});
@@ -555,19 +612,22 @@ async function build(game, cli, version) {
     );
   }
 
-  const textures = (await measured).at(-1);
+  const images = (await measured).at(-1);
+  const part = (files, field) => Object.fromEntries(Object.entries(files).map(([path, found]) => [path, found?.[field]]));
   const visible = (files) => byFolder(Object.fromEntries(Object.entries(files).filter(([path, value]) => value && !release.isHidden(path))));
-  out["sounds/lengths"] = visible(Object.fromEntries(Object.entries(lengths).map(([path, sound]) => [path, sound?.seconds])));
+  out["sounds/lengths"] = visible(part(lengths, "seconds"));
+  out["sounds/loudness"] = visible(part(lengths, "loudness"));
   // Most folders hold a single format, which then stands for the whole folder.
   out["sounds/formats"] = Object.fromEntries(
-    Object.entries(visible(Object.fromEntries(Object.entries(lengths).map(([path, sound]) => [path, sound?.format])))).map(([folder, files]) => {
+    Object.entries(visible(part(lengths, "format"))).map(([folder, files]) => {
       const formats = new Set(Object.values(files));
       return [folder, formats.size === 1 ? [...formats][0] : files];
     }),
   );
-  out["sounds/loops"] = visible(Object.fromEntries(Object.entries(lengths).map(([path, sound]) => [path, sound?.loop])));
+  out["sounds/loops"] = visible(part(lengths, "loop"));
   out["animations/clips"] = visible(clips);
-  out["images/sizes"] = visible(textures);
+  out["images/sizes"] = visible(part(images, "size"));
+  out["images/looks"] = visible(part(images, "look"));
   const tagged = (await readdir(join(RAW, "pak", "scripts", "tagged_sounds"))).filter((file) => !release.isHidden(file));
   out["animations/tagged_sounds"] = Object.fromEntries(
     await Promise.all(
@@ -707,12 +767,11 @@ async function build(game, cli, version) {
   out["engine/surfaces"] = await fromFiles("core", "vsurf", plainFile);
   out["engine/sound_graphs"] = { ...(await fromFiles("core", "vmix", plainFile)), ...(await fromFiles("core", "vsndstck", plainFile)), ...(await fromFiles("core", "vdsp", plainFile)) };
   out["engine/game_events"] = parseGameEvents(await readFile(join(RAW, "core", "resource", "core.gameevents"), "utf8"));
-  const listed = (text) => [...text.matchAll(/^(.+?\.[a-z0-9_]+) CRC:/gm)].map(([, path]) => path);
   out["engine/files"] = {};
-  for (const path of listed(coreListing.stdout).sort()) (out["engine/files"][/\.([a-z0-9]+?)(?:_c)?$/.exec(path)?.[1] ?? "other"] ??= []).push(path);
+  for (const path of pathsIn(coreListing.stdout).sort()) (out["engine/files"][/\.([a-z0-9]+?)(?:_c)?$/.exec(path)?.[1] ?? "other"] ??= []).push(path);
   out["engine/shaders"] = {};
   for (const [place, text] of shaders) {
-    for (const path of listed(text)) {
+    for (const path of pathsIn(text)) {
       const [, name, stage] = /([^/]+?)(?:_(?:pc|vulkan|mobile\w*)_\d+_(\w+))?\.\w+$/.exec(path) ?? [];
       if (name) ((out["engine/shaders"][name] ??= {})[place] ??= []).push(stage ?? "settings");
     }
@@ -741,8 +800,6 @@ async function build(game, cli, version) {
     misc: tableCoverage(miscTable, out["tables/misc"]),
   };
   out["coverage/files"] = fileCoverage(paths, release.isHidden);
-  const unknown = newTypes(out["coverage/files"]);
-  if (unknown.length) say(`Note: the game has file types nobody has looked at yet: ${unknown.join(", ")}`);
 
   // Some dropped heroes are left only in the texts. Their names are everyday words, so they count only where they name a hero.
   const inTexts = Object.keys(names).map((key) => /^hero_([a-z0-9_]+)_search$/.exec(key)?.[1]).filter((name) => name && !release.heroes.has(`hero_${name}`));
@@ -761,7 +818,101 @@ async function build(game, cli, version) {
   out["speech/conditions"] = conditions;
   out["speech/priorities"] = priorities;
 
+  const history = await historyRead;
+  if (history) {
+    // Old versions name what was dropped since then, so those entries count as not released here.
+    const gone = (table) => Object.entries(history[table].entries).filter(([, entry]) => entry.until);
+    const past = releasedContent({
+      heroes: [...heroEntries, ...gone("heroes").map(([key]) => [key, {}])],
+      abilities: [...abilityEntries, ...gone("abilities").map(([key, { fields }]) => [key, { m_eAbilityType: fields.m_eAbilityType?.findLast(([, type]) => type)?.[1], m_bDisabled: true }])],
+      npcs: entries(npcTable),
+      names,
+      paths,
+    });
+    const dropped = new Set(["heroes", "abilities", "npc_units", "misc"].flatMap((table) => gone(table).map(([key]) => key)));
+    // What today's tables say is fine in the old ones too, such as `tech_armor_down`, which shares its words with a dropped item. The names of stats are never content.
+    const today = new Set();
+    for (const [name, table] of Object.entries(out)) if (name.startsWith("tables/")) for (const text of texts(table)) today.add(text);
+    const wasOut = remembered((text) => !today.has(text) && (isOut(text) || dropped.has(text) || (!text.startsWith("MODIFIER_VALUE_") && past.isHidden(text))));
+    const changes = {};
+    for (const name of ["heroes", "items", "abilities", "npc_units", "modifiers", "generic_data", "misc"]) {
+      changes[name] = changedFields(history[name === "items" ? "abilities" : name].entries, Object.keys(out[`tables/${name}`]), wasOut);
+      out[`history/${name}`] = changes[name];
+    }
+    out["history/updates"] = byUpdate(changes, Object.assign({}, ...Object.values(history).map(({ dates }) => dates)));
+  }
+
+  await linksRead;
+  // Building blocks name their models as plain text.
+  for (const [path, block] of Object.entries(facts["models/smart_props"])) uses[path] = [...new Set([...(uses[path] ?? []), ...(block.uses ?? [])])];
+  const hidden = remembered(release.isHidden);
+  const shownUses = Object.fromEntries(
+    Object.entries(uses)
+      .filter(([path]) => !hidden(path))
+      .map(([path, list]) => [path, list.filter((used) => !hidden(used)).sort()])
+      .filter(([, list]) => list.length),
+  );
+  out["links/uses"] = shownUses;
+  out["links/used_by"] = reversed(shownUses);
+  out["links/sound_events_of"] = reversed(Object.fromEntries(Object.entries(out["sounds/soundevents"]).filter(([event]) => !hidden(event)).map(([event, { files = [] }]) => [event, files])));
+
+  const files = new Set(paths.map((path) => path.replace(/_c$/, "")));
+  // A sound event stands for the sounds it plays.
+  const played = (text) => out["sounds/soundevents"][text]?.files ?? [];
+  const namedIn = (value) => {
+    const found = new Set();
+    for (const [, text] of JSON.stringify(value).matchAll(/"((?:[^"\\]|\\.)*)"/g)) for (const path of [...namedFiles(text), ...played(text)]) if (files.has(path) && !hidden(path)) found.add(path);
+    return found;
+  };
+  out["links/heroes"] = filesOf(
+    Object.fromEntries(releasedHeroes.map(([key, hero]) => [key, closure(namedIn([hero, ...Object.values(hero.m_mapBoundAbilities ?? {}).map((ability) => abilityTable[ability])]), shownUses)])),
+  );
+
+  const named = new Set(Object.values(uses).flat());
+  const libraries = ["client", "server"].map((name) => join(citadel, "bin", "win64", `${name}.dll`)).filter(existsSync);
+  const sources = [...(await filesIn(RAW)).filter((file) => /\.\w+$/.test(file)).map((file) => join(RAW, file)), ...libraries];
+  await pool(sources, 16, async (file) => {
+    for (const path of namedFiles(await readFile(file, "latin1"))) if (files.has(path)) named.add(path);
+  });
+  out["links/unreferenced"] = unreferenced([...files].filter((path) => !hidden(path)), named);
+
+  out["coverage/maps"] = mapCoverage(mapFiles);
   return { tables: out, paths, isHidden: release.isHidden };
+}
+
+/** What lies next to the archives, by Steam's own list: everything else in the folder belongs to the player. */
+async function looseTables(game, isHidden) {
+  const texts = await Promise.all(DEPOTS.map((depot) => fromTracker(`manifests/manifest_${depot}.txt`)));
+  const files = Object.fromEntries(Object.entries(Object.assign({}, ...texts.map(steamFiles))).filter(([path]) => path.startsWith("game/") && !isHidden(path)));
+  const read = async (pattern, reader) => {
+    const found = await pool(Object.keys(files).filter((path) => pattern.test(path)), 8, async (path) => {
+      const content = await original(game, path, files);
+      return [path.replace("game/", ""), content && reader(content)];
+    });
+    return Object.fromEntries(found.filter(([, entry]) => entry && Object.keys(entry).length));
+  };
+  const vdf = (content) => Object.values(parseVdf(content.toString("utf8")))[0];
+  // Valve's line ends break the 16-bit files on every second line; the keys are plain letters, so the empty bytes can go.
+  const keysOf = (content) => Object.keys(parseTokens(content[0] === 0xff ? content.filter(Boolean).toString("latin1") : content.toString("utf8"))).filter((key) => key !== "Language");
+  const [videos, fonts, defaultKeys, [input], textKeys] = await Promise.all([
+    read(/\.webm$/, videoDetails),
+    read(/\.(ttf|otf)$/, fontDetails),
+    read(/\/user_keys_\w*default\.vcfg$/, (content) => vdf(content).bindings),
+    read(/\/steam_input_manifest\.vdf$/, (content) => {
+      const { localization, ...rest } = vdf(content);
+      return rest;
+    }).then(Object.values),
+    read(/\/resource\/(?!localization\/)\w+(_english|rich_presence)\.txt$/, keysOf),
+  ]);
+  return {
+    "files/loose": Object.fromEntries(Object.entries(files).map(([path, { size }]) => [path.replace("game/", ""), size])),
+    "files/videos": videos,
+    "files/fonts": fonts,
+    "settings/default_keys": defaultKeys,
+    "settings/steam_input": input ?? {},
+    "names/engine_text_keys": textKeys,
+    "coverage/loose_files": looseCoverage(Object.keys(files)),
+  };
 }
 
 async function fromTracker(path) {
@@ -773,18 +924,34 @@ async function fromTracker(path) {
 const trackerClient = async () => readVersion(await fromTracker("game/citadel/steam.inf")).client;
 
 /** The game keeps console variables in its DLLs, so they come from SteamDB's tracker. */
-async function consoleTables() {
+async function trackerTables(game, isHidden) {
   // The local gameinfo.gi is where players and mod managers put their own changes, so the original comes from the tracker too.
-  const [version, variables, commands, gameInfo, coreInfo] = await Promise.all([
+  const [version, variables, commands, gameInfo, coreInfo, channels, offered, server, client, loose] = await Promise.all([
     trackerClient(),
     fromTracker("DumpSource2/convars.txt"),
     fromTracker("DumpSource2/commands.txt"),
     fromTracker("game/citadel/gameinfo.gi"),
     fromTracker("game/core/gameinfo.gi"),
+    fromTracker("DumpSource2/logging_channels.txt"),
+    fromTracker("DumpSource2/interfaces.txt"),
+    fromTracker("DumpSource2/entities/server.fgd"),
+    fromTracker("DumpSource2/entities/client.fgd"),
+    looseTables(game, isHidden),
   ]);
+  const visibleOnly = (table) => complete(Object.fromEntries(Object.entries(table).filter(([, { code_class = "" }]) => !isHidden(code_class))), isHidden);
   return {
     version,
-    tables: { "console/variables": parseConsole(variables, true), "console/commands": parseConsole(commands, false), "engine/game_settings": engineSettings(gameInfo), "engine/core_settings": engineSettings(coreInfo) },
+    tables: {
+      "console/variables": parseConsole(variables, true),
+      "console/commands": parseConsole(commands, false),
+      "engine/game_settings": engineSettings(gameInfo),
+      "engine/core_settings": engineSettings(coreInfo),
+      "engine/log_channels": visibleOnly(logChannels(channels)),
+      "engine/interfaces": interfaces(offered),
+      "engine/entity_classes_server": visibleOnly(entityClasses(server)),
+      "engine/entity_classes_client": visibleOnly(entityClasses(client)),
+      ...loose,
+    },
   };
 }
 
@@ -832,17 +999,17 @@ async function main() {
   let consoleVersion = previous?.console_client;
   if (!flags.has("--offline")) {
     try {
-      const remote = await consoleTables();
+      const remote = await trackerTables(game, isHidden);
       Object.assign(tables, remote.tables);
       consoleVersion = remote.version;
       if (remote.version !== version.client) say(`Note: console data is from client ${remote.version}`);
     } catch (error) {
-      say(`Note: console data not refreshed (${error.message})`);
+      say(`Note: console data and loose files not refreshed (${error.message})`);
     }
   }
 
   // These are picked by release, are rules of the running game or were filtered file by file; everything else goes by name.
-  const picked = /^(heroes|abilities|items|weapons|economy|modes|hashes|bots|ranked|stats|pings|names|models|animations|images|tables|speech|interface|engine|coverage)\/|^sounds\/(lengths|loops|formats|graphs|stacks|room_effects)$|^effects\/(particles|snapshots|post_processing)$|^settings\/controllers$|^maps\/((scenes|scripts)$|.*\/(entity_fields|nav_\w+)$)/;
+  const picked = /^(heroes|abilities|items|weapons|economy|modes|hashes|bots|ranked|stats|pings|names|models|animations|images|tables|speech|interface|engine|coverage|links|files|history)\/|^sounds\/(lengths|loudness|loops|formats|graphs|stacks|room_effects)$|^effects\/(particles|snapshots|post_processing)$|^settings\/(controllers|steam_input|default_keys)$|^maps\/((scenes|scripts)$|.*\/(entity_fields|nav_\w+)$)/;
   for (const [name, table] of Object.entries(tables)) {
     if (picked.test(name)) continue;
     tables[name] = Object.fromEntries(Object.entries(table).filter(([key, value]) => !isHidden(key) && !isHidden(JSON.stringify(value))));
@@ -852,7 +1019,10 @@ async function main() {
     if (!isHidden(path)) (assets[/\.([a-z0-9]+?)(?:_c)?$/.exec(path)?.[1] ?? "other"] ??= []).push(path);
   }
 
-  const problems = Object.entries(MINIMUM)
+  const unknown = ["files", "maps", "loose_files"].flatMap((name) => newTypes(tables[`coverage/${name}`] ?? {}));
+  if (unknown.length) say(`Note: the game has file types nobody has looked at yet: ${unknown.join(", ")}`);
+
+  const problems = [...Object.entries(MINIMUM), ...Object.entries(MINIMUM_ONLINE).filter(([name]) => tables[name])]
     .map(([name, least]) => [name, least, Object.keys(tables[name]).length])
     .filter(([, least, count]) => count < least)
     .map(([name, least, count]) => `${name}: ${count} entries, expected at least ${least}`);

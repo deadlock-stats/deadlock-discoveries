@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { fileCoverage, newTypes, tableCoverage } from "../tools/lib/coverage.mjs";
-import { engineSettings, iconSize, panelFacts, styleFacts, tidy } from "../tools/lib/engine.mjs";
+import { fileCoverage, looseCoverage, mapCoverage, newTypes, tableCoverage } from "../tools/lib/coverage.mjs";
+import { engineSettings, entityClasses, iconSize, interfaces, logChannels, panelFacts, styleFacts, tidy } from "../tools/lib/engine.mjs";
 import { parseVdf } from "../tools/lib/settings.mjs";
 
 test("a key that comes several times keeps every value", () => {
@@ -39,4 +39,46 @@ test("a file type nobody has looked at is reported", () => {
 test("table coverage names the fields that did not come over, but not those of unreleased entries", () => {
   const source = { a: { m_x: 1, m_draft: 2 }, hidden: { m_secret: 1 } };
   assert.deepEqual(tableCoverage(source, { a: { m_x: 1 } }), { entries: 2, released: 1, fields: 2, fields_in_data: 1, fields_not_in_data: ["m_draft"] });
+});
+
+test("entity classes keep their fields, choices, inputs and outputs", () => {
+  const text = `// Dumped by X
+
+// CTriggerMultiple, ECF_NOT_NETWORKED
+@PointClass base(trigger, extra) = trigger_multiple
+[
+\t// component CMinimap
+\twait(float) : "Wait" // FIELD_FLOAT32
+\tkind(intchoices) : "kind" : : "" = // FIELD_INT32
+\t[
+\t\t0 : "None"
+\t\t-1 : "Any"
+\t]
+\tinput Open(void) : "Open the door" // Pulse node
+\toutput OnTrigger(string)
+]
+
+@BaseClass = root
+[
+]
+`;
+  assert.deepEqual(entityClasses(text), {
+    trigger_multiple: { code_class: "CTriggerMultiple", base: ["trigger", "extra"], fields: { wait: "float", kind: { 0: "None", "-1": "Any" } }, inputs: { Open: "void" }, outputs: { OnTrigger: "string" } },
+    root: { abstract: true },
+  });
+});
+
+test("reads log channels and interfaces", () => {
+  assert.deepEqual(logChannels("AnimationSystem: IK (verbosity: off, console only, color: 00000000)\nAudio (verbosity: default, color: 03FCB6FF)\n"), {
+    "AnimationSystem: IK": { verbosity: "off", flags: ["console only"] },
+    Audio: { verbosity: "default", color: "#03fcb6ff" },
+  });
+  assert.deepEqual(interfaces("client\n\tA_001\n\tB_001\n\nserver\n\tC_001\n"), { client: ["A_001", "B_001"], server: ["C_001"] });
+});
+
+test("a new kind of file in the maps or next to the archives is reported", () => {
+  assert.deepEqual(newTypes(mapCoverage(["maps/a.vmap", "maps/a.vnew"])), ["vnew"]);
+  const loose = looseCoverage(["game/citadel/panorama/videos/a.webm", "game/citadel/odd.xyz"]);
+  assert.deepEqual(newTypes(loose), ["other"]);
+  assert.deepEqual(loose.other.paths, ["citadel/odd.xyz"]);
 });

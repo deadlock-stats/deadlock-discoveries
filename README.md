@@ -8,19 +8,19 @@ Deadlock is still in development, so everything here can change with the next up
 
 ## Refresh
 
-Needs Windows, Node 22 or newer and an installed, updated Deadlock.
+Needs Windows, Node 22 or newer, Git and an installed, updated Deadlock.
 
 ```powershell
 npm run refresh
 ```
 
-The first run downloads [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat) CLI 21.2 (65 MB, checksum verified) into `tools/bin/`. A refresh takes up to a minute and does nothing when the data is already current.
+The first run downloads [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat) CLI 21.2 (65 MB, checksum verified) into `tools/bin/`. The first run also gets the old versions of the game's tables for the history (18 MB) into `cache/`. A refresh takes one to two minutes and does nothing when the data is already current.
 
 | Command | Does |
 | --- | --- |
 | `npm run refresh` | Rebuilds `data/` when the game has a new version |
 | `npm run refresh -- --force` | Rebuilds anyway |
-| `npm run refresh -- --offline` | Leaves out console variables and commands, which come from GitHub |
+| `npm run refresh -- --offline` | Leaves out what comes from GitHub: console variables, history and the files next to the archives |
 | `npm run check` | Says whether `data/` is current, exit code 1 when not |
 | `npm run schedule` | Sets up a Windows task that refreshes by itself, see below |
 | `npm run unschedule` | Removes that task |
@@ -45,6 +45,10 @@ data/       generated, never edit by hand
   weapons/            damage, fire rate, magazine, reload, falloff, spread and recoil of every weapon
   economy/            souls per level, shop prices and bonuses, rewards, pickups and where they come from
   modes/              Street Brawl rounds, rules of Urn, Rift and Christmas broker, corruption penalties
+  history/            which value of a hero, item, ability or NPC changed in which update since August 2024
+  links/              which file uses which, and the other way round; all files of each hero;
+                      the events that play a sound; files nothing refers to
+  files/              files next to the archives: sizes, videos, fonts
   names/              names of heroes, items and abilities in every language that has them
   hashes/             class ID -> class name; old names of renamed classes
   npcs/               troopers, bosses, neutrals: health, speed, ranges, modifiers, weapons; neutral camps; sizes for pathfinding
@@ -55,14 +59,14 @@ data/       generated, never edit by hand
   modifiers/          class names of shared modifiers
   tables/             the game's own tables of all of the above with every field, for released entries
   speech/             when heroes, troopers and announcers speak: conditions, sounds, delays, priorities
-  sounds/             sound events and the files they play; length and loop of every sound file; music cues;
+  sounds/             sound events and the files they play; length, loudness and loop of every sound file; music cues;
                       mixer groups, mixes and layers; soundscapes; who says which line when in conversations;
                       formats, mixer graphs, sound stacks and room effects
   effects/            particle effects in short: lifetime, size, colour, amount, parts, textures;
                       image effects, light styles, marks in the snow
   animations/         length, frames and events of every clip; which sound event a clip's tag stands for;
                       skeletons; animation graphs in short: parameters, states, transitions
-  images/             width and height of every image
+  images/             width, height, format and average colour of every image
   physics/            surfaces, collision rules, breakables, explosions, decals
   events/             game events and their fields; seasonal events and their crates
   maps/               entity counts, position and size of gameplay entities: the match map (dl_midtown),
@@ -70,11 +74,12 @@ data/       generated, never edit by hand
                       every field of every entity, lights included; the mesh NPCs and bots walk on;
                       map scripts; the small scenes behind the hero pages
   settings/           default keys, graphics presets, server regions, settings of the match types,
-                      hardware levels, settings marked as new, controller layouts
-  models/             size, skins, hitboxes and attachment points of every model; bones of the hero models;
+                      hardware levels, settings marked as new, controller layouts and actions
+  models/             size, triangles, skins, hitboxes and attachment points of every model; bones of the hero models;
                       materials with their shader, textures and values; building blocks of the map
   interface/          what each screen is made of, colours and animations of the style sheets, icon sizes
-  engine/             the engine's own settings, tables, events, sound graphs, shaders and file list
+  engine/             the engine's own settings, tables, events, sound graphs, shaders and file list;
+                      entity classes with inputs and outputs, log channels, interfaces
   console/            console variables and commands
   assets/             every file path in the main archive, by type
   coverage/           for every file type and table field of the game: where it is here, or why it is not
@@ -82,6 +87,7 @@ notes/      written by hand: what the data means, how it was checked
 changes/    one report per refresh
 tools/      refresh script and parsers
 raw/        decompiled game files, ignored by git
+cache/      old versions of the game's tables, ignored by git
 ```
 
 JSON files hold one entry per line, so a git diff shows single entries.
@@ -95,7 +101,8 @@ JSON files hold one entry per line, so a git diff shows single entries.
 | Default builds | `pak01_dir.vpk`, `cfg/valve_builds.kv3` |
 | Names | `resource/localization/*/*.txt` |
 | Sounds, animations | `pak01_dir.vpk`, `soundevents/*.vsndevts_c`, `.vsnd_c`, `.vnmclip_c` |
-| Image sizes | the head of every `.vtex_c` |
+| Images | the head of every `.vtex_c` |
+| Links | the list of references in every compiled file, plus file names in tables, interface and map entities |
 | Conversations | `pak01_dir.vpk`, `scenes/conversations/*.vcd_c` |
 | Surfaces, collision, breakables, mixer, light | `pak01_dir.vpk`, `surfaceproperties/`, `scripts/` |
 | Settings | `pak01_dir.vpk`, `cfg/`, `scripts/regions.txt`; match types from the game's own `cfg/citadel_*.cfg` |
@@ -106,8 +113,10 @@ JSON files hold one entry per line, so a git diff shows single entries.
 | Interface | `pak01_dir.vpk`, `panorama/**`: `.vxml_c`, `.vcss_c`, `.vsvg_c` |
 | Controller layouts | the game's own `cfg/*_mapping*.vdf` |
 | Engine | `core/pak01_dir.vpk`, the names in `shaders_*_dir.vpk` |
+| History | the old versions of six tables in `scripts/` that [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock) keeps |
+| Videos, fonts, default keys, controller actions | the files next to the archives, only when they are the ones Steam delivers, by the manifest in GameTracking-Deadlock |
 | Engine settings (`gameinfo.gi`) | [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock), because players and mod managers change the local file |
-| Console variables and commands | [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock), because they live in the game's DLLs |
+| Console variables and commands, entity classes, log channels, interfaces | [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock), because they live in the game's DLLs |
 
 For class layouts (schemas), protobufs and full interface files, use GameTracking-Deadlock directly. For stats prepared for reading, use [deadlock-data](https://github.com/deadlock-wiki/deadlock-data) or [deadlock-api.com](https://deadlock-api.com). This repository does not copy them.
 
@@ -150,6 +159,11 @@ For class layouts (schemas), protobufs and full interface files, use GameTrackin
 - **Animation events** have `at` and `for` in seconds. The game stores a share of the clip, converted here.
 - **Attachments** are points on a model where effects, weapons or the camera sit. `offset` and `rotation` (a quaternion) are relative to `bone`, or to the model when there is none.
 - **Full tables** in `tables/` have the game's names and values unchanged. The prepared files next to them say the same in fewer words. `_base` and `_multibase` name the abstract entries an entry is built on; their values are already in it.
+- **History.** `since` is the first client version with the entry; 5044 is where the records start. `fields` lists only what ever changed, as `[client, value]` from that version on. `null` means the field was not there. A field that comes for every entry at once is usually new in the game's code. Items of a list go by their name, such as `m_vecAbilityUpgrades.0.AbilityCooldown.m_strBonus`, or by their place, counted from 0. `(not released)` stands for a value that names something not in the game. `updates.json` has the same by version, with the number of changed fields. The date is the day the tracker saw the update.
+- **Links** go by file name. A map stands for all its parts. In `heroes.json`, `own` is what no other hero leads to and `shared` the rest; it starts from the hero's and its abilities' entries, so voice lines and sounds of animations are not in it. `unreferenced.json` lists files that no other file and no name in the game's libraries leads to. Many are leftovers, but the game can also put a name together while running.
+- **Images** have `mips`, the number of smaller copies, and `color`, the average as red, green, blue and alpha from 0 to 1. For anything but colour images it is the average of whatever the channels hold.
+- **Loudness** gives the average and the peak of the curve the game keeps for a sound.
+- **Triangles** and `vertices` are listed per level of detail, nearest first. `lod_distances` has where each begins.
 - **Speech rules** are nested: a rule under `then` needs the conditions of all rules above it. `when` names conditions from `speech/conditions.json`, `says` lists sound events, one of which is played. `delay`, `respeak_delay` and `cooldown` are in seconds; those with `rule_` in front belong to the rule, the others to the line.
 - **Entity fields** give what most entities of a class share once, under `common`. An entity lists only what differs; `null` means the field is not set there.
 - **Walking mesh.** `nav_areas.json` has the areas by ID: `corners` are numbers in `nav_corners.json`, `edges` lists for each side the areas it leads to. `hull` is the size of the walker, described in `nav_settings.json`. `nav_graph.json` is the coarse graph for long routes. What its `flow_map` numbers mean is not known.
@@ -169,15 +183,16 @@ For class layouts (schemas), protobufs and full interface files, use GameTrackin
 - **Camps** count when the match map has them, **ranked seasons** once they have started.
 - **Pickups** count when the map places them, a crate or spawner on it gives them, or the loot by match time lists them. Event pickups stay out this way.
 - **Sounds, animations, images, file paths, NPCs, modifiers, map entities and console entries** are left out when they carry the name of something above that is not released. Hero folders with an unknown name are left out as well, unless a released hero takes its effects from there: then it is an older codename of that hero. The same goes for heroes dropped so early that only a search word in the texts and an unused folder are left.
+- **History** only has entries that are released today. Items and abilities taken out of the game are missing, because the old files do not say whether they ever were in it.
 
 Bots, statistics and pings are listed in full.
 
-This goes by names. An unannounced mode or item that only shows up in a sound or file name without a telling codename can still slip through. The other way round, a few harmless entries go missing because they share a word with a hidden hero. `raw/` on your own computer is not filtered.
+This goes by names. An unannounced mode or item that only shows up in a sound or file name without a telling codename can still slip through. The other way round, a few harmless entries go missing because they share a word with a hidden hero. `raw/` and `cache/` on your own computer are not filtered.
 
 ## Known gaps
 
 - Pickups that only the game code creates, such as dropped souls, are not listed.
-- `coverage/` lists what stays out by file type and table field. The refresh reports a file type nobody has looked at yet.
+- `coverage/` lists what stays out by file type and table field, for the archives, the maps and the files next to them. The refresh reports a file type nobody has looked at yet.
 - Entities the game creates during a match are not on the maps.
 - The baked files of a map are not read: light, visibility, acoustics and the space for flying NPCs (`.navspace`).
 - The formulas behind the scaling functions are in the game code. The data has the stat and the factor, not the calculation.

@@ -87,7 +87,8 @@ export function soundLength(text) {
   const end = value("m_nLoopEnd");
   const rate = value("m_nRate");
   const format = [rate, value("m_nChannels"), /m_nFormat = "(\w+)"/.exec(text)?.[1]];
-  return { seconds: round(seconds), ...(format.every(Boolean) && { format: `${format[2]} ${rate} Hz ${format[1]} ch` }), ...(start >= 0 && rate && { loop: [round(start / rate), round((end > 0 ? end : value("m_nSampleCount")) / rate)] }) };
+  const curve = [...(/m_pEnvelopeAnalyzer =\s*\{[\s\S]*?m_spline =([\s\S]*?)\n\t+\]/.exec(text)?.[1] ?? "").matchAll(/\by = (-?[\d.]+)/g)].map(([, y]) => Number(y));
+  return { seconds: round(seconds), ...(format.every(Boolean) && { format: `${format[2]} ${rate} Hz ${format[1]} ch` }), ...(curve.length && { loudness: [round(curve.reduce((sum, y) => sum + y, 0) / curve.length), round(Math.max(...curve))] }), ...(start >= 0 && rate && { loop: [round(start / rate), round((end > 0 ? end : value("m_nSampleCount")) / rate)] }) };
 }
 
 /** The game writes empty fields of an event as null. */
@@ -134,30 +135,54 @@ export const archivePlaces = (listing) =>
     size: Number(size),
   }));
 
-/** Width and height from the head of a compiled texture. Images padded to a power of two also note their real size. */
-export function textureSize(head) {
+/** Where the image's own block starts in the head of a compiled texture. */
+function textureData(head) {
   const blocks = 8 + head.readUInt32LE(8);
   for (let i = 0; i < head.readUInt32LE(12); i++) {
     const entry = blocks + i * 12;
-    if (head.toString("latin1", entry, entry + 4) !== "DATA") continue;
-    const data = entry + 4 + head.readUInt32LE(entry + 4);
-    const size = [head.readUInt16LE(data + 20), head.readUInt16LE(data + 22)];
-    const extra = data + 32 + head.readUInt32LE(data + 32);
-    for (let n = 0; n < head.readUInt32LE(data + 36); n++) {
-      const item = extra + n * 12;
-      if (item + 12 > head.length || head.readUInt32LE(item) !== 3) continue;
-      const at = item + 4 + head.readUInt32LE(item + 4);
-      if (at + 6 > head.length) continue;
-      const real = [head.readUInt16LE(at + 2), head.readUInt16LE(at + 4)];
-      if (real[0] && real[1] && real[0] <= size[0] && real[1] <= size[1]) return real;
-    }
-    return size;
+    if (head.toString("latin1", entry, entry + 4) === "DATA") return entry + 4 + head.readUInt32LE(entry + 4);
   }
   return undefined;
 }
 
-export async function textureSizes(places, archivePath) {
-  const sizes = {};
+// The engine's numbers for how an image is stored.
+const FORMATS = "DXT1 DXT5 I8 RGBA8888 R16 RG1616 RGBA16161616 R16F RG1616F RGBA16161616F R32F RG3232F RGB323232F RGBA32323232F JPEG_RGBA8888 PNG_RGBA8888 JPEG_DXT5 PNG_DXT5 BC6H BC7 ATI2N IA88 ETC2 ETC2_EAC R11_EAC RG11_EAC ATI1N BGRA8888 WEBP_RGBA8888 WEBP_DXT5".split(" ");
+
+/** How an image is stored, and the average colour the engine notes for it. */
+export function textureLook(head) {
+  const data = textureData(head);
+  if (data === undefined) return undefined;
+  const flags = head.readUInt16LE(data + 2);
+  const depth = head.readUInt16LE(data + 24);
+  const format = head.readUInt8(data + 26);
+  return present({
+    format: FORMATS[format - 1] ?? format,
+    mips: head.readUInt8(data + 27),
+    color: Array.from({ length: 4 }, (_, i) => round(head.readFloatLE(data + 4 + i * 4))),
+    cube: (flags & 0x10) > 0,
+    layers: depth > 1 ? depth : undefined,
+  });
+}
+
+/** Width and height from the head of a compiled texture. Images padded to a power of two also note their real size. */
+export function textureSize(head) {
+  const data = textureData(head);
+  if (data === undefined) return undefined;
+  const size = [head.readUInt16LE(data + 20), head.readUInt16LE(data + 22)];
+  const extra = data + 32 + head.readUInt32LE(data + 32);
+  for (let n = 0; n < head.readUInt32LE(data + 36); n++) {
+    const item = extra + n * 12;
+    if (item + 12 > head.length || head.readUInt32LE(item) !== 3) continue;
+    const at = item + 4 + head.readUInt32LE(item + 4);
+    if (at + 6 > head.length) continue;
+    const real = [head.readUInt16LE(at + 2), head.readUInt16LE(at + 4)];
+    if (real[0] && real[1] && real[0] <= size[0] && real[1] <= size[1]) return real;
+  }
+  return size;
+}
+
+export async function textures(places, archivePath) {
+  const found = {};
   const byArchive = Map.groupBy(places, (place) => place.archive);
   await Promise.all(
     [...byArchive].map(async ([archive, list]) => {
@@ -166,14 +191,14 @@ export async function textureSizes(places, archivePath) {
         for (const { path, offset, size } of list) {
           const head = Buffer.alloc(Math.min(size, 4096));
           await file.read(head, 0, head.length, offset);
-          sizes[path] = textureSize(head);
+          found[path] = { size: textureSize(head), look: textureLook(head) };
         }
       } finally {
         await file.close();
       }
     }),
   );
-  return sizes;
+  return found;
 }
 
 /** { "folder/file.ext": value } as { folder: { file: value } }: the folder names would be most of the file otherwise. */
