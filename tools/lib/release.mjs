@@ -4,7 +4,7 @@
  */
 
 // Folders for heroes that hold something else. A name missing here only hides harmless files.
-const NOT_HEROES = ["gen_man", "genericperson", "targetdummy", "hero", "items", "box", "announcer", "newscaster", "shopkeeper", "neutral_gremlin", "spirit_jar", "seasonal"];
+const NOT_HEROES = ["gen_man", "genericperson", "anyhero", "targetdummy", "hero", "items", "box", "announcer", "newscaster", "shopkeeper", "neutral_gremlin", "spirit_jar", "seasonal"];
 
 // Modes that are in the files but not in the game yet. Take a name out once the mode is released.
 const COMING_MODES = ["tarot"];
@@ -18,6 +18,9 @@ const HERO_PLACES = [
   /^animgraphs\/animgraph2\/hero\/([^/.]+)\//,
   /^animgraphs\/animgraph2\/hero\/hero[a-z_]*\.vnmgraph\+([^/.]+)\./,
 ];
+
+// Heroes talk about each other, so an old line such as `lash_killed_by_haze_01` also names those that were dropped.
+const HERO_TALK = [/^sounds\/vo\/[^/]+\/\w+?_killed_by_([a-z]\w*?)(?:_\d+)?(?:_alt)?(?:_\d+)?\.vsnd/, /^sounds\/vo\/\w+\/\w+?_ally_([a-z]\w*?)_kill(?:ed|ing)_/];
 
 // Where the effects and sounds of one hero lie.
 const LEFT_FOLDER = /^(?:particles|sounds|models)\/(?:abilities|weapons|weapon_fx)\/([^/.]+)\//;
@@ -55,8 +58,9 @@ function wordTest(words) {
  * @param heroes, abilities, npcs  data tables as [key, entry] lists
  * @param names  English names by key
  * @param paths  every file path in the main archive
+ * @param oldPaths  file paths of older versions
  */
-export function releasedContent({ heroes, abilities, npcs, names, paths }) {
+export function releasedContent({ heroes, abilities, npcs, names, paths, oldPaths = [] }) {
   const released = heroes.filter(([, hero]) => hero.m_eHeroDevelopmentState === "EHeroDevState_Release");
   const codenames = ([key, hero]) => [slug(key.replace("hero_", "")), slug(names[key] ?? ""), modelFolder(hero)].filter(Boolean);
   const bound = new Set(released.flatMap(([, hero]) => Object.values(hero.m_mapBoundAbilities ?? {})));
@@ -70,6 +74,12 @@ export function releasedContent({ heroes, abilities, npcs, names, paths }) {
   const hidden = new Set(heroes.filter((entry) => !released.includes(entry)).flatMap(codenames));
   for (const path of paths) {
     for (const place of HERO_NAMES) {
+      const name = place.exec(path)?.[1];
+      if (name) hidden.add(name);
+    }
+  }
+  for (const path of oldPaths) {
+    for (const place of [...HERO_NAMES, ...HERO_TALK]) {
       const name = place.exec(path)?.[1];
       if (name) hidden.add(name);
     }

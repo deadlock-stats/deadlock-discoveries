@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { graphDetails, materialDetails, modelDetails, particleDetails } from "../tools/lib/art.mjs";
+import { boneMasks, cloth, graphDetails, materialDetails, modelDetails, morphs, particleDetails, ragdoll } from "../tools/lib/art.mjs";
 
 const file = (data) => `[1/1] a/b.x_c\n--- Data for block "DATA" ---\n<!-- kv3 -->\n${data}\n`;
 
@@ -65,4 +65,25 @@ test("a graph names its states and where each transition leads", () => {
     transitions: [{ to: "Root/Run", seconds: 0.2, easing: "Linear" }],
     nodes: { StateMachine: 1, State: 1, Transition: 1 },
   });
+});
+
+test("joints name their bones and give their limits in degrees, only where they have one", () => {
+  const joint = (swing) => `\t\t{\n\t\t\tm_nBody1 = 0\n\t\t\tm_nBody2 = 1\n\t\t\tm_bEnableSwingLimit = ${swing}\n\t\t\tm_SwingLimit = \n\t\t\t{\n\t\t\t\tm_flMin = 0.0\n\t\t\t\tm_flMax = 0.523599\n\t\t\t}\n\t\t},\n`;
+  const physics = `{\n\tm_boneNames = [ "pelvis", "spine" ]\n\tm_joints = \n\t[\n${joint(true)}${joint(false)}\t]\n}\n`;
+  assert.deepEqual(ragdoll(physics), [{ bone: "spine", parent: "pelvis", swing: [0, 30] }, { bone: "spine", parent: "pelvis" }]);
+});
+
+test("cloth tells the bones that swing from those they hang on", () => {
+  const physics = '{\n\tm_pFeModel = \n\t{\n\t\tm_CtrlName = [ "hip", "coat_0", "coat_1" ]\n\t\tm_nStaticNodes = 1\n\t\tm_flWindage = 0.0\n\t\tm_flDefaultGravityScale = 1.5\n\t}\n}\n';
+  assert.deepEqual(cloth(physics), { moving: ["coat_0", "coat_1"], fixed: ["hip"], gravity: 1.5 });
+  assert.equal(cloth("{\n\tm_pFeModel = null\n}\n"), undefined);
+});
+
+test("a face lists what it can do and how far", () => {
+  assert.deepEqual(morphs('\n\t\t{\n\t\t\tm_szName = "smile"\n\t\t\tm_szType = "default"\n\t\t\tmin = -1.0\n\t\t\tmax = 1.0\n\t\t},'), { smile: [-1, 1] });
+});
+
+test("a mask lists the bones that follow and how strongly", () => {
+  const text = '[1/1] a.vnmskel_c\n--- Data for block "DATA" ---\n{\n\tm_maskDefinitions = \n\t[\n\t\t{\n\t\t\tm_ID = "Upper"\n\t\t\tm_primaryWeightList = \n\t\t\t{\n\t\t\t\tm_boneIDs = [ "spine", "leg" ]\n\t\t\t\tm_weights = [ 0.12, 0.0 ]\n\t\t\t}\n\t\t\tm_secondaryWeightLists = [  ]\n\t\t},\n\t]\n}\n';
+  assert.deepEqual(boneMasks(text), { Upper: { spine: 0.12 } });
 });

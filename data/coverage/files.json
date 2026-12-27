@@ -12,7 +12,7 @@
 "vcd": {"files":1533,"released":1533,"in_data":["sounds/conversations"],"not_in_data":"scenes outside of conversations, and what is said"},
 "vcdlist": {"files":1,"released":1,"not_in_data":"a list of the scenes, all of them in assets/"},
 "vcss": {"files":463,"released":456,"in_data":["interface/styles"],"not_in_data":"the rules: Valve's code"},
-"vdata": {"files":95,"released":87,"in_data":["tables/*","and the prepared tables made from them"]},
+"vdata": {"files":95,"released":87,"in_data":["tables/*","engine/tables","and the prepared tables made from them"]},
 "vdsp": {"files":1,"released":1,"in_data":["sounds/room_effects"]},
 "vfont": {"files":1,"released":1,"not_in_data":"a font: the art itself is Valve's"},
 "vmat": {"files":4630,"released":4555,"in_data":["models/materials"]},
@@ -20,7 +20,7 @@
 "vmix": {"files":37,"released":37,"in_data":["sounds/graphs"]},
 "vnmclip": {"files":13021,"released":13021,"in_data":["animations/clips"],"not_in_data":"the movement: the art itself is Valve's"},
 "vnmgraph": {"files":1981,"released":1875,"in_data":["animations/graphs"],"not_in_data":"how the nodes are wired"},
-"vnmskel": {"files":108,"released":107,"in_data":["animations/skeletons"],"not_in_data":"bone weights of the masks"},
+"vnmskel": {"files":108,"released":107,"in_data":["animations/skeletons","animations/bone_masks"]},
 "vnmvar": {"files":43,"released":38,"in_data":["animations/graph_variations"]},
 "vpcf": {"files":18388,"released":16954,"in_data":["effects/particles"],"not_in_data":"the full settings of every part: over 500 MB"},
 "vpdi": {"files":1,"released":1,"not_in_data":"a packed list of interface images, all of them in assets/"},
@@ -35,7 +35,7 @@
 "vsndstck": {"files":56,"released":56,"in_data":["sounds/stacks"]},
 "vsurf": {"files":1,"released":1,"in_data":["physics/surfaces"]},
 "vsvg": {"files":656,"released":654,"in_data":["interface/icons"],"not_in_data":"the drawing: the art itself is Valve's"},
-"vtex": {"files":15097,"released":14809,"in_data":["images/sizes","images/looks"],"not_in_data":"the image: the art itself is Valve's"},
+"vtex": {"files":15097,"released":14809,"in_data":["images/sizes","images/looks","images/sheets"],"not_in_data":"the image: the art itself is Valve's"},
 "vts": {"files":6,"released":6,"not_in_data":"scripts of the interface: Valve's code"},
 "vxml": {"files":452,"released":445,"in_data":["interface/panels"],"not_in_data":"the markup: Valve's code"}
 }

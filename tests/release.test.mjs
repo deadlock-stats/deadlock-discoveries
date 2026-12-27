@@ -35,6 +35,12 @@ const game = (secretState) => ({
   paths: ["models/heroes_wip/mcginnis/a.vmdl_c", "models/heroes_staging/nobody/a.vmdl_c", "sounds/vo/stranger/a.vsnd_c"],
 });
 
+test("a hero that only old voice lines name is hidden, what else they talk about is not", () => {
+  const oldPaths = ["sounds/vo/forge/forge_killed_by_ghosted_01.vsnd", "sounds/vo/forge/forge_ally_dropped_one_killed_in_lane_01.vsnd", "sounds/vo/forge/forge_killed_by_mcginnis_02_alt.vsnd", "sounds/vo/forge/forge_kill_ult_01.vsnd"];
+  const { isHidden } = releasedContent({ ...game(), oldPaths });
+  assert.deepEqual(["forge_kill_ghosted_01", "forge_ping_dropped_one", "forge_killed_by_mcginnis_02_alt", "forge_ult_01"].map(isHidden), [true, true, false, false]);
+});
+
 test("only released heroes, what they use and items that are on", () => {
   const { heroes, abilities } = releasedContent(game());
   assert.deepEqual([...heroes], ["hero_forge"]);

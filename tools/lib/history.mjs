@@ -1,90 +1,73 @@
-/** Which value changed in which update, from the old versions of the game's tables that SteamDB's tracker keeps. */
-import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { rename, rm } from "node:fs/promises";
+/** Which value changed in which update, from the old versions of the game's files that SteamDB's tracker keeps. */
 import { Worker } from "node:worker_threads";
 
-import { parseKv3 } from "./parse.mjs";
+import { defaultBuilds } from "./builds.mjs";
+import { engineSettings, entityClasses } from "./engine.mjs";
+import { soundMixer } from "./media.mjs";
+import { download } from "./metadata.mjs";
+import { parseConsole, parseGameEvents, parseKv3 } from "./parse.mjs";
+import { matchConfig, parseVdf } from "./settings.mjs";
 import { BASES, DRAFTS } from "./tables.mjs";
+import { lineChanges, trackerCopy, versions } from "./tracker.mjs";
 
-const REPOSITORY = "https://github.com/SteamTracking/GameTracking-Deadlock.git";
-const SCRIPTS = "game/citadel/pak01_dir/scripts";
-const HISTORY_TABLES = ["heroes", "abilities", "npc_units", "modifiers", "generic_data", "misc"];
-const files = HISTORY_TABLES.map((table) => `${SCRIPTS}/${table}.vdata`);
+const PAK = "game/citadel/pak01_dir";
+const MAIN = ["heroes", "abilities", "npc_units", "modifiers", "generic_data", "misc"];
+const asTexts = (object) => new Map(Object.entries(object).map(([key, value]) => [key, JSON.stringify(value)]));
+/** Entries of a small file are listed under the file's name. */
+const underFile = (path, found) => new Map([...found].map(([key, value]) => [`${path.replace(`${PAK}/`, "").replace("game/", "")}: ${key}`, value]));
+const readBlock = (block) => parseKv3(`{ value = ${block}\n}`).value;
 
-function git(args, input) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("git", args, { windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
-    const parts = [];
-    let errors = "";
-    child.stdout.on("data", (part) => parts.push(part));
-    child.stderr.setEncoding("utf8").on("data", (part) => (errors += part));
-    child.on("error", reject);
-    child.on("close", (code) => (code ? reject(new Error(`git ${args.at(2)}: ${errors.trim().slice(0, 300)}`)) : resolve(Buffer.concat(parts).toString("utf8"))));
-    child.stdin.on("error", () => {}); // git stopped before it read everything; its exit code says why.
-    child.stdin.end(input);
-  });
-}
-
-/** A copy of the tracker with only the old versions of the tables: 18 MB instead of several gigabytes. */
-export async function trackerCopy(folder) {
-  if (!existsSync(folder)) {
-    // Under another name until it is whole, so that a broken download starts over.
-    await rm(`${folder}.new`, { recursive: true, force: true });
-    await git(["clone", "--quiet", "--bare", "--filter=blob:none", REPOSITORY, `${folder}.new`]);
-    await rename(`${folder}.new`, folder);
-  } else await git(["-C", folder, "fetch", "--quiet", "origin", "+HEAD:refs/heads/latest"]);
-  const head = (await git(["-C", folder, "rev-parse", "--verify", "--quiet", "refs/heads/latest"]).catch(() => git(["-C", folder, "rev-parse", "HEAD"]))).trim();
-  const changes = await git(["-C", folder, "log", "--format=", "--raw", "--no-abbrev", "--no-renames", head, "--", ...files]);
-  const contents = [...new Set([...changes.matchAll(/^:\S+ \S+ \S+ ([0-9a-f]{40})/gm)].map(([, id]) => id))].filter((id) => !/^0+$/.test(id));
-  const known = await git(["-C", folder, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"]);
-  const have = new Set(known.split("\n"));
-  const missing = contents.filter((id) => !have.has(id));
-  // Without this, git would ask the server for each version on its own.
-  if (missing.length) await git(["-C", folder, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "origin", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin"], `${missing.join("\n")}\n`);
-  return head;
-}
-
-/** The versions of one table, oldest first, as { client, date, text }. */
-async function* versions(folder, head, table) {
-  const path = `${SCRIPTS}/${table}.vdata`;
-  const log = await git(["-C", folder, "log", "--first-parent", "--reverse", "--format=%H %cI %s", head, "--", path]);
-  const child = spawn("git", ["-C", folder, "cat-file", "--batch"], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
-  const chunks = child.stdout[Symbol.asyncIterator]();
-  let rest = Buffer.alloc(0);
-  const take = async (size) => {
-    const parts = [rest];
-    let length = rest.length;
-    while (length < size) {
-      const { value, done } = await chunks.next();
-      if (done) throw new Error(`The tracker's copy ends early at ${path}`);
-      parts.push(value);
-      length += value.length;
-    }
-    const all = Buffer.concat(parts);
-    rest = all.subarray(size);
-    return all.subarray(0, size);
-  };
-  try {
-    for (const line of log.trim().split("\n")) {
-      const [, commit, time, client] = /^(\w+) (\S+) (\d+) \|/.exec(line) ?? [];
-      if (!client) continue;
-      child.stdin.write(`${commit}:${path}\n`);
-      let headline = "";
-      while (!headline.endsWith("\n")) headline += (await take(1)).toString("latin1");
-      const size = Number(/ blob (\d+)\n$/.exec(headline)?.[1]);
-      if (Number.isNaN(size)) throw new Error(`${path} at ${client}: ${headline.trim()}`);
-      yield { client: Number(client), date: new Date(time).toISOString().slice(0, 10), text: (await take(size + 1)).toString("utf8") };
-    }
-  } finally {
-    child.kill();
+/** A text file with settings: its sections, or those of the one section around them. */
+export function settingEntries(path, text) {
+  if (path.endsWith(".gi")) return engineSettings(text);
+  if (path.endsWith(".cfg")) return matchConfig(text);
+  if (path.endsWith("soundmixers.txt")) {
+    const { groups, mixers, layers } = soundMixer(text);
+    const named = (kind, table) => Object.entries(table).map(([name, value]) => [`${kind} ${name}`, value]);
+    return Object.fromEntries([...named("group", groups), ...named("mixer", mixers), ...named("layer", layers)]);
   }
+  const found = /^\uFEFF?<!-- kv3/.test(text) ? parseKv3(text) : parseVdf(text);
+  const [first, ...others] = Object.values(found);
+  return !others.length && first && typeof first === "object" && !Array.isArray(first) ? first : found;
 }
+
+/** Builds by title, so that a new one does not shift the others. */
+const buildEntries = (text, nameOf, keyOf) =>
+  Object.fromEntries(
+    Object.entries(defaultBuilds(text, nameOf, keyOf)).map(([hero, builds]) => [
+      hero,
+      Object.fromEntries(builds.map(({ title, categories, ability_order }) => [title, { ability_order, ...Object.fromEntries(categories.map(({ name, items }, i) => [name ?? `category ${i}`, items.map(({ item }) => item)])) }])),
+    ]),
+  );
+
+/** Every table of the history: the files it comes from, and how to read their entries as texts, which are only taken apart where they changed. */
+const SOURCES = {
+  ...Object.fromEntries(MAIN.map((table) => [table, { paths: [`${PAK}/scripts/${table}.vdata`], entries: (_, text) => entryTexts(text), read: readBlock }])),
+  small_tables: {
+    paths: [`:(glob)${PAK}/scripts/**/*.vdata`, `:(glob)${PAK}/stats/*.vdata`, `:(glob)${PAK}/events/*.vdata`, `:(glob)${PAK}/soundstacks/*.vdata`],
+    skip: new RegExp(`scripts/(${MAIN.join("|")})\\.vdata$|/tools/|staging`),
+    entries: (path, text) => underFile(path, entryTexts(text)),
+    read: readBlock,
+  },
+  sounds: { paths: [`${PAK}/soundevents`], skip: /\.(?!vsndevts$)\w+$/, entries: (_, text) => entryTexts(text), read: readBlock },
+  settings: {
+    paths: [`:(glob)${PAK}/scripts/*.txt`, `${PAK}/cfg`, "game/citadel/cfg", "game/citadel/gameinfo.gi"],
+    skip: /book_library|staging|(?<!\.(txt|cfg|gi))$/,
+    entries: (path, text) => underFile(path, asTexts(settingEntries(path, text))),
+  },
+  default_builds: { paths: [`${PAK}/cfg/valve_builds.kv3`], entries: (_, text, { names, ids }) => asTexts(buildEntries(text, (token) => names[token?.replace(/^#|:f$/g, "")], (id) => ids[id])) },
+  game_events: { paths: [`${PAK}/resource/game.gameevents`], entries: (_, text) => asTexts(parseGameEvents(text)) },
+  console_variables: { paths: ["DumpSource2/convars.txt"], entries: (_, text) => asTexts(parseConsole(text, true)) },
+  console_commands: { paths: ["DumpSource2/commands.txt"], entries: (_, text) => asTexts(parseConsole(text, false)) },
+  downloads: { paths: ["manifests"], entries: (path, text) => asTexts({ [/\d+/.exec(path)?.[0]]: download(text) }) },
+  entity_classes: { paths: ["DumpSource2/entities/server.fgd"], entries: (_, text) => asTexts(entityClasses(text)) },
+};
+const FILE_LIST = `${PAK}.txt`;
 
 /** The text of every entry: only those that changed need to be read. */
 export function entryTexts(text) {
   const found = new Map();
-  for (const [, key, block] of text.matchAll(/^\t([\w"./]+) = (.*(?:\r?\n\t[\t{}[\]].*)*)/gm)) found.set(key.replaceAll('"', ""), block);
+  for (const [, key, block] of text.matchAll(/^\t("[^"]*"|[\w./]+) = (.*(?:\r?\n\t[\t{}[\]].*)*)/gm)) found.set(key.replace(/^"|"$/g, "").replace(/\\(.)/g, "$1"), block);
   return found;
 }
 
@@ -103,7 +86,7 @@ export function flat(value, path = "", found = {}) {
     value.forEach((item, i) => flat(item, path ? `${path}.${keys[i]}` : String(keys[i]), found));
   } else if (value && typeof value === "object" && !Array.isArray(value)) {
     for (const [key, child] of Object.entries(value)) flat(child, path ? `${path}.${key}` : key, found);
-  } else found[path] = typeof value === "number" ? Number(value.toPrecision(6)) : value;
+  } else found[path] = typeof value === "number" && !Number.isSafeInteger(value) ? Number(value.toPrecision(6)) : value;
   return found;
 }
 
@@ -112,57 +95,111 @@ const plain = (value) => (typeof value === "string" && value.trim() && !Number.i
 const same = (a, b) => plain(a) === plain(b) || JSON.stringify(a) === JSON.stringify(b);
 
 /** Follows every field of every entry: { entry: { since, until, fields: { path: [[client, value], …] } } }, null while a field or entry is not there. */
-export function follower() {
+export function follower({ entries: entriesOf, read = JSON.parse }, context) {
   const entries = {};
   const dates = {};
-  let before = new Map();
+  const keysOf = new Map();
+  const placeOf = new Map();
+  const blocks = new Map();
+  const unread = [];
   return {
     entries,
+    unread,
     dates,
-    add({ client, date, text }) {
-      const now = entryTexts(text);
+    add({ client, date, files }) {
       dates[client] = date;
-      for (const [key, block] of now) {
-        if (before.get(key) === block) continue;
-        const entry = (entries[key] ??= { since: client, fields: {} });
-        delete entry.until;
-        const values = flat(parseKv3(`{ value = ${block}\n}`).value);
-        const put = (path, value) => {
-          const line = entry.fields[path] ?? [];
-          // Several builds can carry the same version number; the last one counts.
-          if (line.at(-1)?.[0] === client) line.pop();
-          if (!same(line.at(-1)?.[1] ?? null, value)) line.push([client, value]);
-          if (line.length) entry.fields[path] = line;
-          else delete entry.fields[path];
-        };
-        for (const [path, value] of Object.entries(values)) put(path, value);
-        for (const path of Object.keys(entry.fields)) if (!(path in values)) put(path, null);
+      const now = files.flatMap(({ path, text }) => {
+        try {
+          return [[path, text === undefined ? new Map() : entriesOf(path, text, context)]];
+        } catch (error) {
+          // Valve's own typos, put right in a later update: until then the version before counts.
+          unread.push(`${path} at ${client}: ${error.message}`);
+          return [];
+        }
+      });
+      const gone = new Set();
+      for (const [path, found] of now) {
+        for (const key of keysOf.get(path) ?? []) if (!found.has(key) && placeOf.get(key) === path) gone.add(key);
+        keysOf.set(path, [...found.keys()]);
       }
-      for (const key of before.keys()) if (!now.has(key)) entries[key].until = client;
-      before = now;
+      for (const [path, found] of now) {
+        for (const [key, block] of found) {
+          // An entry can move to another file.
+          gone.delete(key);
+          placeOf.set(key, path);
+          if (blocks.get(key) === block) continue;
+          blocks.set(key, block);
+          const entry = (entries[key] ??= { since: client, fields: {} });
+          delete entry.until;
+          const values = flat(read(block));
+          const put = (field, value) => {
+            const line = entry.fields[field] ?? [];
+            // Several builds can carry the same version number; the last one counts.
+            if (line.at(-1)?.[0] === client) line.pop();
+            if (!same(line.at(-1)?.[1] ?? null, value)) line.push([client, value]);
+            if (line.length) entry.fields[field] = line;
+            else delete entry.fields[field];
+          };
+          for (const [field, value] of Object.entries(values)) put(field, value);
+          for (const field of Object.keys(entry.fields)) if (!(field in values)) put(field, null);
+        }
+      }
+      for (const key of gone) {
+        entries[key].until = client;
+        blocks.delete(key);
+        placeOf.delete(key);
+      }
     },
   };
 }
 
-export async function followTable(folder, head, table) {
-  const history = follower();
-  for await (const version of versions(folder, head, table)) history.add(version);
-  return { entries: history.entries, dates: history.dates };
+/** The file list as { path: { since, until, changed: [client, …] } }. A file counts as changed when its checksum is another one. */
+export function fileFollower() {
+  const files = {};
+  const dates = {};
+  const pathOf = (line) => /^(\S.*?)(?:_c)? CRC:/.exec(line)?.[1];
+  return {
+    files,
+    dates,
+    add({ client, date, added, removed }) {
+      dates[client] = date;
+      const now = new Set(added.map(pathOf).filter(Boolean));
+      for (const path of removed.map(pathOf)) if (path && !now.has(path) && files[path]) files[path].until = client;
+      for (const path of now) {
+        const file = files[path];
+        if (!file) files[path] = { since: client, changed: [] };
+        else {
+          delete file.until;
+          if (file.since !== client && file.changed.at(-1) !== client) file.changed.push(client);
+        }
+      }
+    },
+  };
+}
+
+export async function followTable(folder, head, name, context) {
+  if (name === "files") {
+    const list = fileFollower();
+    for await (const update of lineChanges(folder, head, FILE_LIST)) list.add(update);
+    return { files: list.files, dates: list.dates };
+  }
+  const { paths, skip, ...source } = SOURCES[name];
+  const history = follower(source, context);
+  for await (const update of versions(folder, head, paths, skip)) history.add(update);
+  return { entries: history.entries, dates: history.dates, unread: history.unread };
 }
 
 /** Each table on its own thread: the abilities alone are two gigabytes of text. */
-export function readHistory(folder, head) {
-  return Promise.all(
-    HISTORY_TABLES.map(
-      (table) =>
-        new Promise((resolve, reject) => {
-          const worker = new Worker(new URL("./history-worker.mjs", import.meta.url), { workerData: { folder, head, table } });
-          worker.on("message", (found) => resolve([table, found]));
-          worker.on("error", reject);
-          worker.on("exit", (code) => reject(new Error(`History of ${table} stopped with ${code} before it was done`)));
-        }),
-    ),
-  ).then(Object.fromEntries);
+export async function readHistory(folder, context) {
+  const head = await trackerCopy(folder, [...Object.values(SOURCES).flatMap(({ paths }) => paths), FILE_LIST]);
+  const read = (name) =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(new URL("./history-worker.mjs", import.meta.url), { workerData: { folder, head, name, context } });
+      worker.on("message", (found) => resolve([name, found]));
+      worker.on("error", (error) => reject(new Error(`${name}: ${error.message}`)));
+      worker.on("exit", (code) => reject(new Error(`History of ${name} stopped with ${code} before it was done`)));
+    });
+  return Object.fromEntries(await Promise.all([...Object.keys(SOURCES), "files"].map(read)));
 }
 
 export const HIDDEN = "(not released)";
@@ -179,30 +216,66 @@ export function changedFields(entries, keep, isOut) {
   const found = {};
   for (const key of keep) {
     const entry = entries[key];
-    if (!entry || entry.until) continue;
+    if (!entry) continue;
     const fields = {};
     for (const [path, line] of Object.entries(entry.fields)) {
       if ((line.length === 1 && line[0][0] === entry.since) || isDraft(path)) continue;
       const shown = line.map(([client, value]) => [client, names(value) ? HIDDEN : value]).filter(([, value], i, all) => !i || !same(value, all[i - 1][1]));
       if (shown.some(([, value]) => value !== null && value !== HIDDEN)) fields[path || "value"] = shown;
     }
-    found[key] = { since: entry.since, ...(Object.keys(fields).length && { fields }) };
+    found[key] = { since: entry.since, ...(entry.until && { until: entry.until }), ...(Object.keys(fields).length && { fields }) };
   }
   return found;
 }
 
-/** The same by update: which entries came, and which changed in how many fields. */
-export function byUpdate(tables, dates) {
+const folderOf = (path) => path.slice(0, path.lastIndexOf("/") + 1);
+
+/**
+ * Today's files as [since, …clients that changed it], and the removed ones as [since, until].
+ * A removed file is only listed when its folder is still in use: the folder of something dropped would name it.
+ * @param isShown  tests a path, and whether the file is gone
+ */
+export function fileHistory(all, isShown) {
+  const files = {};
+  const removed = {};
+  const folders = new Set();
+  const list = Object.entries(all).filter(([path, { until }]) => isShown(path, Boolean(until)));
+  for (const [path, { since, until, changed }] of list) {
+    if (until) continue;
+    files[path] = [since, ...changed];
+    folders.add(folderOf(path));
+  }
+  for (const [path, { since, until }] of list) if (until && folders.has(folderOf(path))) removed[path] = [since, until];
+  return { files, removed };
+}
+
+// Tables with so many entries that an update only gives their number.
+const COUNTED = new Set(["sounds"]);
+
+/** The same by update: which entries came, went, and changed in how many fields; how many files and sounds. */
+export function byUpdate(tables, { files, removed }, dates) {
   const updates = {};
   const first = Math.min(...Object.keys(dates).map(Number));
+  const at = (client, table) => ((updates[client] ??= { date: dates[client] })[table] ??= {});
+  const count = (client, table, kind) => (at(client, table)[kind] = (at(client, table)[kind] ?? 0) + 1);
   for (const [table, entries] of Object.entries(tables)) {
-    for (const [key, { since, fields = {} }] of Object.entries(entries)) {
-      const at = (client) => ((updates[client] ??= { date: dates[client] })[table] ??= {});
-      if (since !== first) (at(since).added ??= []).push(key);
-      const counts = {};
-      for (const line of Object.values(fields)) for (const [client] of line) if (client !== since) counts[client] = (counts[client] ?? 0) + 1;
-      for (const [client, count] of Object.entries(counts)) (at(client).changed ??= {})[key] = count;
+    for (const [key, { since, until, fields = {} }] of Object.entries(entries)) {
+      const changed = {};
+      for (const line of Object.values(fields)) for (const [client] of line) if (client !== since) changed[client] = (changed[client] ?? 0) + 1;
+      if (COUNTED.has(table)) {
+        if (since !== first) count(since, table, "added");
+        for (const client of Object.keys(changed)) count(client, table, "changed");
+        continue;
+      }
+      if (since !== first) (at(since, table).added ??= []).push(key);
+      if (until) (at(until, table).removed ??= []).push(key);
+      for (const [client, fieldCount] of Object.entries(changed)) (at(client, table).changed ??= {})[key] = fieldCount;
     }
   }
+  for (const [since, ...changed] of Object.values(files)) {
+    if (since !== first) count(since, "files", "added");
+    for (const client of changed) count(client, "files", "changed");
+  }
+  for (const [, until] of Object.values(removed)) count(until, "files", "removed");
   return updates;
 }

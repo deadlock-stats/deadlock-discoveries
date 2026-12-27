@@ -169,16 +169,45 @@ export function textureSize(head) {
   const data = textureData(head);
   if (data === undefined) return undefined;
   const size = [head.readUInt16LE(data + 20), head.readUInt16LE(data + 22)];
-  const extra = data + 32 + head.readUInt32LE(data + 32);
-  for (let n = 0; n < head.readUInt32LE(data + 36); n++) {
-    const item = extra + n * 12;
-    if (item + 12 > head.length || head.readUInt32LE(item) !== 3) continue;
-    const at = item + 4 + head.readUInt32LE(item + 4);
-    if (at + 6 > head.length) continue;
+  const [at] = textureExtras(head)[METADATA] ?? [];
+  if (at + 6 <= head.length) {
     const real = [head.readUInt16LE(at + 2), head.readUInt16LE(at + 4)];
     if (real[0] && real[1] && real[0] <= size[0] && real[1] <= size[1]) return real;
   }
   return size;
+}
+
+/** Extra parts behind the image's own block: { kind: [start, length] }. */
+function textureExtras(head) {
+  const data = textureData(head);
+  if (data === undefined) return {};
+  const first = data + 32 + head.readUInt32LE(data + 32);
+  const found = {};
+  for (let at = first; at < first + head.readUInt32LE(data + 36) * 12 && at + 12 <= head.length; at += 12) found[head.readUInt32LE(at)] = [at + 4 + head.readUInt32LE(at + 4), head.readUInt32LE(at + 8)];
+  return found;
+}
+
+const SHEET = 2;
+const METADATA = 3;
+
+/** Images that hold several pictures for an effect: how many each sequence has and how long they show, in the effect's own time. */
+export function spriteSheet(bytes) {
+  return Array.from({ length: bytes.readUInt32LE(4) }, (_, i) => {
+    const at = 8 + i * 32;
+    const nameAt = at + 20 + bytes.readUInt32LE(at + 20);
+    const name = bytes.toString("utf8", nameAt, bytes.indexOf(0, nameAt));
+    const count = bytes.readUInt32LE(at + 12);
+    const frames = at + 8 + bytes.readUInt32LE(at + 8);
+    const times = Array.from({ length: count }, (_, n) => round(bytes.readFloatLE(frames + n * 12)));
+    return present({
+      id: bytes.readUInt32LE(at),
+      name: name === "CDmeSheetSequence" ? undefined : name,
+      pictures: count,
+      time: round(bytes.readFloatLE(at + 16)),
+      stops_at_end: (bytes.readUInt32LE(at + 4) & 1) > 0,
+      picture_times: new Set(times).size > 1 ? times : undefined,
+    });
+  });
 }
 
 export async function textures(places, archivePath) {
@@ -191,7 +220,10 @@ export async function textures(places, archivePath) {
         for (const { path, offset, size } of list) {
           const head = Buffer.alloc(Math.min(size, 4096));
           await file.read(head, 0, head.length, offset);
-          found[path] = { size: textureSize(head), look: textureLook(head) };
+          const [sheetAt, length] = textureExtras(head)[SHEET] ?? [];
+          const sheet = Buffer.alloc(length ?? 0);
+          if (length) await file.read(sheet, 0, length, offset + sheetAt);
+          found[path] = { size: textureSize(head), look: textureLook(head), sheet: length ? spriteSheet(sheet) : undefined };
         }
       } finally {
         await file.close();
@@ -202,11 +234,12 @@ export async function textures(places, archivePath) {
 }
 
 /** { "folder/file.ext": value } as { folder: { file: value } }: the folder names would be most of the file otherwise. */
-export function byFolder(files) {
+export function byFolder(files, withType = false) {
   const folders = {};
   for (const path of Object.keys(files).sort()) {
     const cut = path.lastIndexOf("/");
-    (folders[path.slice(0, cut)] ??= {})[path.slice(cut + 1).replace(/\.[^.]+$/, "")] = files[path];
+    const name = path.slice(cut + 1);
+    (folders[path.slice(0, cut)] ??= {})[withType ? name : name.replace(/\.[^.]+$/, "")] = files[path];
   }
   return folders;
 }

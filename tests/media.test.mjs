@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { archivePlaces, byFolder, clipDetails, conversation, eachFile, shares, soundFiles, soundLength, soundMixer, textureLook, textureSize } from "../tools/lib/media.mjs";
+import { archivePlaces, byFolder, clipDetails, conversation, eachFile, shares, soundFiles, soundLength, soundMixer, spriteSheet, textureLook, textureSize } from "../tools/lib/media.mjs";
 
 const never = () => false;
 
@@ -132,4 +132,20 @@ test("the mixer keeps every rule of a group and lists levels by group", () => {
     mixers: { Default: { VO: { vol: 0.5 } } },
     layers: { duck: { groups: { VO: { vol: 0 } } } },
   });
+});
+
+test("a sheet gives the pictures of each sequence, and their times when they differ", () => {
+  const bytes = Buffer.alloc(120);
+  const sequence = (at, id, stops, frames, count, time, name) => [id, stops, frames - at - 8, count, 0, name - at - 20].forEach((value, i) => (i === 4 ? bytes.writeFloatLE(time, at + 16) : bytes.writeUInt32LE(value, at + i * 4)));
+  bytes.writeUInt32LE(8, 0);
+  bytes.writeUInt32LE(2, 4);
+  sequence(8, 0, 1, 72, 2, 3, 108);
+  sequence(40, 1, 0, 96, 1, 1, 112);
+  [1, 2].forEach((time, i) => bytes.writeFloatLE(time, 72 + i * 12));
+  bytes.writeFloatLE(1, 96);
+  bytes.write("one\0two\0", 108);
+  assert.deepEqual(spriteSheet(bytes), [
+    { id: 0, name: "one", pictures: 2, time: 3, stops_at_end: true, picture_times: [1, 2] },
+    { id: 1, name: "two", pictures: 1, time: 1 },
+  ]);
 });

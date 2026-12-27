@@ -1,4 +1,5 @@
 {
+"archives of other languages": {"files":30,"in_data":["files/language_packs"],"not_in_data":"the drawings: the art itself is Valve's"},
 "controller actions": {"files":1,"in_data":["settings/steam_input"]},
 "controller layouts": {"files":11,"in_data":["settings/controllers"]},
 "default keys": {"files":3,"in_data":["settings/default_keys"]},
@@ -8,7 +9,7 @@
 "font rules": {"files":25,"not_in_data":"standard rules for drawing fonts"},
 "fonts": {"files":82,"in_data":["files/fonts"],"not_in_data":"the font itself"},
 "licenses": {"files":1,"not_in_data":"licenses of code by others"},
-"main archives": {"files":366,"in_data":["assets/*","engine/files","coverage/files"]},
+"main archives": {"files":336,"in_data":["assets/*","engine/files","coverage/files"]},
 "maps": {"files":153,"in_data":["maps/*","coverage/maps"]},
 "match settings": {"files":15,"in_data":["settings/match_configs"],"not_in_data":"files for tools and tests"},
 "mouse pointers and icons": {"files":6,"not_in_data":"images: the art itself is Valve's"},

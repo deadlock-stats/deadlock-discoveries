@@ -20,6 +20,39 @@ function field(text, name, depth = 1) {
 
 const references = (text, extension) => unique([...text.matchAll(/resource(?:_name)?:"([^"]+)"/g)].map(([, path]) => path).filter((path) => path.endsWith(`.${extension}`)));
 
+const degrees = ({ m_flMin, m_flMax }) => [m_flMin, m_flMax].map((angle) => Math.round((angle * 1800) / Math.PI) / 10);
+
+/** How far each joint bends when the body falls over: swing to the sides and twist, in degrees. */
+export function ragdoll(physics) {
+  const bones = field(physics, "m_boneNames") ?? [];
+  return (field(physics, "m_joints") ?? []).map((joint) =>
+    filled({
+      bone: bones[joint.m_nBody2],
+      parent: bones[joint.m_nBody1],
+      swing: joint.m_bEnableSwingLimit ? degrees(joint.m_SwingLimit) : undefined,
+      twist: joint.m_bEnableTwistLimit ? degrees(joint.m_TwistLimit) : undefined,
+      slide: joint.m_bEnableLinearLimit ? round([joint.m_LinearLimit.m_flMin, joint.m_LinearLimit.m_flMax]) : undefined,
+    }),
+  );
+}
+
+/** The bones that swing on their own, such as cloth, hair and hoses, and those they hang on. */
+export function cloth(physics) {
+  const at = physics.indexOf("\n\tm_pFeModel = ");
+  if (at < 0) return undefined;
+  const model = physics.slice(at + 1);
+  const names = field(model, "m_CtrlName", 2);
+  if (!names?.length) return undefined;
+  const fixed = field(model, "m_nStaticNodes", 2);
+  return filled({ moving: names.slice(fixed), fixed: names.slice(0, fixed), gravity: field(model, "m_flDefaultGravityScale", 2), windage: used(field(model, "m_flWindage", 2)), wind_drag: used(field(model, "m_flWindDrag", 2)) });
+}
+
+/** What a face or another soft part can do, as [lowest, highest]. */
+export const morphs = (text) =>
+  Object.fromEntries(
+    [...text.matchAll(/\n\t\t\tm_szName = "([^"]+)"\n\t\t\tm_szType = "[^"]*"\n\t\t\tmin = (\S+)\n\t\t\tmax = (\S+)/g)].map(([, name, min, max]) => [name, [Number(min), Number(max)]]),
+  );
+
 export function modelDetails(text) {
   text = text.replaceAll("\r", "");
   const info = field(text, "m_modelInfo") ?? {};
@@ -39,8 +72,9 @@ export function modelDetails(text) {
           meshes.reduce((sum, mesh, i) => (Math.floor(levels[i] / 2 ** level) % 2 ? sum + [...mesh.matchAll(new RegExp(`${name} = (\\d+)`, "g"))].reduce((all, [, n]) => all + Number(n), 0) / share : sum), 0),
         )
       : undefined;
-  const physics = text.indexOf('Data for block "PHYS"');
-  const [solid] = physics < 0 ? [] : Object.values(volumes(`[1/1] x_c \n${text.slice(physics).split("\n--- Data for block")[0]}`));
+  const at = text.indexOf('Data for block "PHYS"');
+  const physics = at < 0 ? "" : text.slice(at).split("\n--- Data for block")[0];
+  const [solid] = Object.values(volumes(`[1/1] x_c \n${physics}`));
   return filled({
     size: lows.length ? { min: reach(lows, Math.min), max: reach(highs, Math.max) } : undefined,
     solid: solid && { min: round(solid.min), max: round(solid.max) },
@@ -60,6 +94,9 @@ export function modelDetails(text) {
     settings: filled(Object.fromEntries(Object.entries(settings ?? {}).filter(([key]) => key !== "prop_data"))),
     attachments,
     hitboxes: filled(hitboxes),
+    ragdoll: ragdoll(physics),
+    cloth: cloth(physics),
+    morphs: morphs(text),
   });
 }
 
@@ -130,6 +167,12 @@ export function skeletonDetails(text) {
     masks: (data.m_maskDefinitions ?? []).map((mask) => mask.m_ID),
     secondary: (data.m_secondarySkeletons ?? []).map((other) => other.m_skeleton ?? other),
   });
+}
+
+/** How strongly each bone follows when only a part of the body plays an animation. Bones that do not follow are left out. */
+export function boneMasks(text) {
+  const weights = (list) => Object.fromEntries((list?.m_boneIDs ?? []).map((bone, i) => [bone, round(list.m_weights[i])]).filter(([, weight]) => weight));
+  return Object.fromEntries((dataOf(text).m_maskDefinitions ?? []).map((mask) => [mask.m_ID, Object.assign(weights(mask.m_primaryWeightList), ...(mask.m_secondaryWeightLists ?? []).map(weights))]));
 }
 
 export function graphDetails(text) {
