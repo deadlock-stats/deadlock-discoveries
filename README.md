@@ -48,15 +48,16 @@ Each folder in [`data/`](data/README.md) has a README that says what its files h
 | [`modes`](data/modes/README.md) | Rules of Street Brawl, Urn, Rift and Christmas broker; corruption penalties |
 | [`npcs`](data/npcs/README.md) | Troopers, bosses, neutrals and their camps |
 | [`bots`](data/bots/README.md) | The four bot difficulties |
-| [`ranked`](data/ranked/README.md) | Ranked seasons and their rules |
+| [`ranked`](data/ranked/README.md) | Ranks; ranked seasons and their rules |
 | [`stats`](data/stats/README.md) | Accolades and tracked match statistics |
 | [`pings`](data/pings/README.md) | Ping wheel, and what the ping menu offers per target |
 | [`modifiers`](data/modifiers/README.md) | Shared modifiers |
-| [`names`](data/names/README.md) | Heroes, items and abilities in every language that has them |
+| [`names`](data/names/README.md) | Heroes, items, abilities, ranks, stats, units, pings and places in every language that has them |
+| [`numbers`](data/numbers/README.md) | Which name a number stands for, in the game, the engine and the network messages |
 | [`hashes`](data/hashes/README.md) | Class ID to class name; old names of renamed classes |
 | [`history`](data/history/README.md) | Which value and which file changed in which update since August 2024 |
 | [`tables`](data/tables/README.md) | The game's own tables with every field |
-| [`maps`](data/maps/README.md) | Entities, lanes, districts, the mesh NPCs walk on, map scripts |
+| [`maps`](data/maps/README.md) | Entities, lanes, districts, the mesh NPCs walk on, map scripts, how often each part is used |
 | [`models`](data/models/README.md) | Size, bones, hitboxes, attachment points, joints; materials |
 | [`animations`](data/animations/README.md) | Clips and their events, skeletons, animation graphs |
 | [`effects`](data/effects/README.md) | Particle effects, image effects, light styles |
@@ -68,7 +69,7 @@ Each folder in [`data/`](data/README.md) has a README that says what its files h
 | [`interface`](data/interface/README.md) | What each screen is made of, colours, icon sizes |
 | [`settings`](data/settings/README.md) | Default keys, graphics presets, server regions, match types, controllers |
 | [`console`](data/console/README.md) | Console variables and commands |
-| [`engine`](data/engine/README.md) | The engine's own settings, classes, script functions and assets |
+| [`engine`](data/engine/README.md) | The engine's own settings, classes, script functions and assets; settings of each shader |
 | [`links`](data/links/README.md) | Which file uses which; all files of each hero |
 | [`files`](data/files/README.md) | Files next to the archives: sizes, videos, fonts, language packs |
 | [`assets`](data/assets/README.md) | Every file path in the main archive, by type |
@@ -98,19 +99,20 @@ Next to `data/`:
 | Surfaces, collision, breakables, mixer, light | `pak01_dir.vpk`, `surfaceproperties/`, `scripts/` |
 | Settings | `pak01_dir.vpk`, `cfg/`, `scripts/regions.txt`; match types from the game's own `cfg/citadel_*.cfg` |
 | Events | `pak01_dir.vpk`, `resource/game.gameevents` |
-| Maps | `maps/*.vpk` of the four maps: all entity lumps, the shapes of the triggers, `.nav` and `.navflowmap`; the entity lumps of the maps under `maps/ui` |
+| Maps | `maps/*.vpk` of the four maps: all entity lumps, the shapes of the triggers, `.vwnod_c`, `.nav` and `.navflowmap`; the entity lumps of the maps under `maps/ui` |
 | Models, materials, particles, graphs, skeletons | `pak01_dir.vpk`, `.vmdl_c`, `.vmat_c`, `.vpcf_c`, `.vnmgraph_c`, `.vnmskel_c` |
 | Speech rules | `pak01_dir.vpk`, `scripts/talker/*.vrr_c` |
 | Interface | `pak01_dir.vpk`, `panorama/**`: `.vxml_c`, `.vcss_c`, `.vsvg_c` |
 | Controller layouts | the game's own `cfg/*_mapping*.vdf` |
 | Pictures in other languages | the file lists of `citadel_*/pak01_dir.vpk` |
-| Engine | `core/pak01_dir.vpk`, the names in `shaders_*_dir.vpk` |
-| History | the old versions of the tables, sound events, settings and lists that [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock) keeps |
+| Engine | `core/pak01_dir.vpk`, the names and settings in `shaders_*_dir.vpk` |
+| Numbers | the class descriptions and message files in [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock) |
+| History | the old versions of the tables, names, sound events, settings and lists that [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock) keeps |
 | Videos, fonts, default keys, controller actions | the files next to the archives, only when they are the ones Steam delivers, by the manifest in GameTracking-Deadlock |
 | Engine settings (`gameinfo.gi`) | [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock), because players and mod managers change the local file |
 | Console variables and commands, entity classes, log channels, interfaces, script functions, network fields, files loaded at the start, hotkeys | [GameTracking-Deadlock](https://github.com/SteamTracking/GameTracking-Deadlock), because they live in the game's DLLs |
 
-For class layouts (schemas), protobufs and full interface files, use GameTracking-Deadlock directly. For stats prepared for reading, use [deadlock-data](https://github.com/deadlock-wiki/deadlock-data) or [deadlock-api.com](https://deadlock-api.com). This repository does not copy them.
+For class layouts (schemas), protobufs and full interface files, use GameTracking-Deadlock directly; from the first two, only the named numbers are here. For stats prepared for reading, use [deadlock-data](https://github.com/deadlock-wiki/deadlock-data) or [deadlock-api.com](https://deadlock-api.com). This repository does not copy them.
 
 ## Released content only
 

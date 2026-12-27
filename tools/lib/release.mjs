@@ -103,8 +103,8 @@ export function releasedContent({ heroes, abilities, npcs, names, paths, oldPath
   const left = Object.keys(names).map((key) => /^hero_([a-z0-9_]+)_search$/.exec(key)?.[1]);
   const isLeftName = wordTest(new Set(left.filter((name) => name && folders.has(name) && !effects.has(name) && !isKnown(name))));
   const namesLeftHero = (text) => isLeftName(text) && !namesReleasedHero(text);
-  // `PingedHaze` names a hero as much as `pinged_haze` does.
-  const namesHiddenHero = (text) => isHiddenName(text) || isHiddenName(text.replace(/(?<=[a-z0-9])(?=[A-Z])/g, "_"));
+  // `PingedHaze` and `ClientToGCHazeData` name a hero as much as `pinged_haze` does.
+  const namesHiddenHero = (text) => isHiddenName(text) || isHiddenName(text.replace(/(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/g, "_"));
 
   const table = new Map(abilities);
   const keep = new Set([...bound].filter((key) => table.has(key)));

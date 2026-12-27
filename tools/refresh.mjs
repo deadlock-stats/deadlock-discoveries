@@ -22,6 +22,8 @@ import { defaultBuilds } from "./lib/builds.mjs";
 import { castDetails, corruptionPenalties, heroDetails, itemDetails, matchRules, seasonalEvents, streetBrawl } from "./lib/details.mjs";
 import { fileCoverage, looseCoverage, mapCoverage, newTypes, tableCoverage } from "./lib/coverage.mjs";
 import { namedLists, networkFields, scriptFunctions } from "./lib/metadata.mjs";
+import { enumerations } from "./lib/enums.mjs";
+import { shaderSettings } from "./lib/shaders.mjs";
 import { engineSettings, entityClasses, iconSize, interfaces, logChannels, panelFacts, plainFile, styleFacts, tidy } from "./lib/engine.mjs";
 import { levels, pickups, rewards, shop, weaponOf } from "./lib/economy.mjs";
 import { byUpdate, changedFields, fileHistory, readHistory } from "./lib/history.mjs";
@@ -44,11 +46,13 @@ import { closure, filesOf, namedFiles, references, reversed, unreferenced } from
 import { toJson } from "./lib/layout.mjs";
 import { fontDetails, original, steamFiles, videoDetails } from "./lib/loose.mjs";
 import { archivePlaces, byFolder, clipDetails, collisionRules, conversation, eachFile, plainTable, readArt, renamedClasses, shares, soundMixer, soundFiles, soundLength, soundValues, surfaces, textures } from "./lib/media.mjs";
-import { cleanName, keyBindings, matchConfig, parseVdf, serverRegions, videoPreset } from "./lib/settings.mjs";
+import { byRank, ranks, shortened, tokensBetween, tokensOf, translations } from "./lib/names.mjs";
+import { keyBindings, matchConfig, parseVdf, serverRegions, videoPreset } from "./lib/settings.mjs";
 import { navGraph, navMesh, navSettings } from "./lib/nav.mjs";
 import { dataOf, speech } from "./lib/speech.mjs";
+import { currentFiles } from "./lib/tracker.mjs";
 import { complete, reachable, remembered, texts } from "./lib/tables.mjs";
-import { districts, entityDetails, entityFields, entityLinks, lanes, volumes } from "./lib/world.mjs";
+import { districts, entityDetails, entityFields, entityLinks, lanes, placedParts, volumes } from "./lib/world.mjs";
 import { releasedContent } from "./lib/release.mjs";
 import { heroScaling, perBoon, scalingTable } from "./lib/scaling.mjs";
 
@@ -122,10 +126,12 @@ const MINIMUM = {
   "engine/tables": 5,
   "engine/files": 10,
   "engine/shaders": 50,
+  "engine/shader_settings": 100,
   "settings/controllers": 5,
   "names/text_keys": 5,
   "maps/scenes": 50,
   "maps/dl_midtown/entity_fields": 40,
+  "maps/dl_midtown/parts": 2,
   "maps/dl_midtown/nav_corners": 10000,
   "maps/dl_midtown/nav_areas": 10000,
   "maps/dl_midtown/nav_graph": 500,
@@ -140,6 +146,19 @@ const MINIMUM = {
   "names/heroes": 30,
   "names/items": 150,
   "names/abilities": 150,
+  "names/ranks": 12,
+  "names/npc_units": 40,
+  "names/pickups": 20,
+  "names/districts": 10,
+  "names/pings": 100,
+  "names/key_bindings": 60,
+  "names/accolades": 20,
+  "names/hero_tags": 60,
+  "names/properties": 300,
+  "names/modifier_values": 50,
+  "names/stats": 30,
+  "names/units": 300,
+  "ranked/ranks": 12,
   "sounds/lengths": 500,
   "sounds/loops": 20,
   "sounds/music": 1,
@@ -199,6 +218,9 @@ const MINIMUM_ONLINE = {
   "engine/tool_hotkeys": 3,
   "engine/entity_classes_server": 500,
   "engine/entity_classes_client": 200,
+  "numbers/game": 300,
+  "numbers/engine": 150,
+  "numbers/messages": 15,
   "files/loose": 1000,
   "files/videos": 10,
   "files/fonts": 30,
@@ -206,6 +228,7 @@ const MINIMUM_ONLINE = {
   "history/heroes": 30,
   "history/abilities": 200,
   "history/items": 150,
+  "history/names": 500,
   "history/updates": 300,
   "history/files": 1000,
   "history/files_removed": 200,
@@ -352,6 +375,7 @@ async function build(game, cli, version) {
   await rm(RAW, { recursive: true, force: true });
   await mkdir(RAW, { recursive: true });
   const icons = {};
+  const shaderFiles = { core: {}, citadel: {} };
   const mapPak = (map) => join(citadel, "maps", `${map}.vpk`);
   const corePak = join(game, "game", "core", "pak01_dir.vpk");
   const [listing, shapes] = await Promise.all([
@@ -370,17 +394,17 @@ async function build(game, cli, version) {
       (await s2v(["-i", join(game, "game", folder, `shaders_${api}_dir.vpk`), "-l"])).stdout,
     ]),
     eachFile(cli, ["-i", pak, "-e", "vsvg_c", "-b", "DATA"], (path, text) => (icons[path] = iconSize(text))),
+    ...["core", "citadel"].map((folder) => eachFile(cli, ["-i", join(game, "game", folder, "shaders_pc_dir.vpk"), "-e", "vcs", "-b", "DATA"], (path, text) => (shaderFiles[folder][path] = text))),
   ]);
   systemsRead.catch(() => {});
   const sizes = Object.assign({}, ...shapes.map(({ stdout }) => volumes(stdout)));
 
   const table = async (path) => parseKv3(await readFile(join(RAW, "pak", `${path}.vdata`), "utf8"));
   const localization = join(citadel, "resource", "localization");
-  // Events bring their own files, so read whatever is there. The short-name files (gc) win.
   const nameFiles = await readdir(localization, { recursive: true });
   const namesIn = async (language) => {
     const files = nameFiles.filter((file) => file.endsWith(`_${language}.txt`));
-    files.sort((a, b) => Number(b.includes("_gc_")) - Number(a.includes("_gc_")) || (a < b ? -1 : 1));
+    files.sort(byRank);
     const found = {};
     for (const text of await Promise.all(files.map((file) => readFile(join(localization, file), "utf8")))) {
       for (const [key, value] of Object.entries(parseTokens(text))) found[key] ??= value;
@@ -393,6 +417,16 @@ async function build(game, cli, version) {
     ["scripts/heroes", "scripts/abilities", "scripts/npc_units", "scripts/modifiers", "scripts/generic_data", "scripts/misc"].map(table),
   );
   const paths = pathsIn(listing.stdout);
+  const heroEntries = entries(heroTable);
+  const heroAbilities = new Set(heroEntries.flatMap(([, hero]) => Object.values(hero.m_mapBoundAbilities ?? {})));
+  const abilityEntries = entries(abilityTable, heroAbilities);
+  const release = releasedContent({
+    heroes: heroEntries,
+    abilities: abilityEntries,
+    npcs: entries(npcTable),
+    names,
+    paths,
+  });
   const archiveIn = (folder) => (archive) => join(folder, `pak01_${String(archive).padStart(3, "0")}.vpk`);
   // Lengths are printed file by file, so the folders are shared out over several processes.
   const lengths = {};
@@ -423,13 +457,20 @@ async function build(game, cli, version) {
   ]);
   mapsRead.catch(() => {});
   const mapFiles = [];
+  const worldMaterials = {};
+  const worldNodes = {};
   const linksRead = Promise.all([
+    pool(MAPS, 2, (map) => eachFile(cli, ["-i", mapPak(map), "-e", "vwnod_c", "-b", "DATA"], (path, text) => (worldNodes[map] ??= []).push(text))),
     eachFile(cli, ["-i", pak, "-e", LINKING, "-b", "RERL"], (path, text) => (uses[path] = references(text))),
     // A map is cut into thousands of parts, so its own files stand together under the map's name.
     pool([...MAPS.map((map) => `${map}.vpk`), ...sceneMaps], 6, async (file) => {
       const archive = join(citadel, "maps", file);
       const outside = new Set();
-      await eachFile(cli, ["-i", archive, "-e", "vmdl_c,vmap_c,vwrld_c,vwnod_c,vrman_c,vents_c", "-b", "RERL"], (path, text) => references(text).forEach((used) => outside.add(used)));
+      await eachFile(cli, ["-i", archive, "-e", "vmdl_c,vmap_c,vwrld_c,vwnod_c,vrman_c,vents_c", "-b", "RERL"], (path, text) => {
+        const used = references(text);
+        used.forEach((other) => outside.add(other));
+        if (path.includes("/worldnodes/")) worldMaterials[path] = used.find((other) => other.endsWith(".vmat"));
+      });
       const own = pathsIn((await s2v(["-i", archive, "-l"])).stdout).map((path) => path.replace(/_c$/, ""));
       mapFiles.push(...own);
       for (const path of own) outside.delete(path);
@@ -468,16 +509,6 @@ async function build(game, cli, version) {
   coreRead.catch(() => {});
   measured.catch(() => {}); // Reported where it is awaited. Without this, an early failure ends the process without a notification.
 
-  const heroEntries = entries(heroTable);
-  const heroAbilities = new Set(heroEntries.flatMap(([, hero]) => Object.values(hero.m_mapBoundAbilities ?? {})));
-  const abilityEntries = entries(abilityTable, heroAbilities);
-  const release = releasedContent({
-    heroes: heroEntries,
-    abilities: abilityEntries,
-    npcs: entries(npcTable),
-    names,
-    paths,
-  });
   const byToken = (token) => names[token?.replace(/^#|:f$/g, "")]?.replace(/<[^>]+>/g, "");
   const out = {};
 
@@ -544,7 +575,7 @@ async function build(game, cli, version) {
     entries(npcTable).map(([key, npc]) => [
       key,
       defined({
-        name: names[key],
+        name: byToken(npc.m_sLocUnitName),
         code_class: npc._class,
         model: npc.m_hModel ?? npc.m_strModelName,
         ...npcDetails(npc),
@@ -553,7 +584,7 @@ async function build(game, cli, version) {
     ]),
   );
   out["modifiers/modifiers"] = Object.fromEntries(
-    entries(modifierTable).map(([key, modifier]) => [key, defined({ code_class: modifier._class, name: names[key] })]),
+    entries(modifierTable).map(([key, modifier]) => [key, defined({ code_class: modifier._class, name: names[key] ?? byToken(modifier.m_sLocalizationName) })]),
   );
 
   const sounds = {};
@@ -650,11 +681,7 @@ async function build(game, cli, version) {
   const languages = [...new Set(nameFiles.map((file) => /_([a-z]+)\.txt$/.exec(file)?.[1]).filter(Boolean))];
   const translated = await Promise.all(languages.map(async (language) => [language, await namesIn(language)]));
   for (const [name, table] of Object.entries({ heroes, items, abilities })) {
-    out[`names/${name}`] = Object.fromEntries(
-      Object.entries(table)
-        .filter(([, entry]) => entry.name)
-        .map(([key]) => [key, Object.fromEntries(translated.map(([language, known]) => [language, cleanName(known[key])]).filter(([, value]) => value))]),
-    );
+    out[`names/${name}`] = translations(Object.fromEntries(Object.keys(table).map((key) => [key, key])), translated);
   }
 
   const images = (await measured).at(-1);
@@ -780,6 +807,41 @@ async function build(game, cli, version) {
   const inUse = [[...onAnyMap], out["tables/abilities"], out["tables/items"], out["tables/npc_units"], out["tables/generic_data"], started];
   out["tables/misc"] = complete(reachable(Object.fromEntries(misc), inUse, release.namesReleasedHero), isOut);
 
+  // The names of everything else. The parsers give the token instead of the text when they are not told how to look it up.
+  const asToken = (token) => token;
+  const properties = new Set([out["tables/items"], out["tables/abilities"]].flatMap((table) => Object.values(table)).flatMap((entry) => Object.keys(entry.m_mapAbilityProperties ?? {})));
+  const ofProperties = (end) => Object.fromEntries([...properties].map((name) => [name, name + end]));
+  const values = (end) => Object.fromEntries(Object.values(tokensBetween(names, "MODIFIER_VALUE_", end)).map((token) => [token.slice(0, -end.length), token]).filter(([name]) => !/_(pre|post)value$/.test(name)));
+  const placesByToken = Object.entries(districts(generic, asToken));
+  const tokens = {
+    ranks: tokensBetween(names, "Citadel_ranks_", ""),
+    ranked_seasons: tokensOf(rankedSeasons(seasons, releasedAt, asToken), "name"),
+    npc_units: tokensOf(npcTable, "m_sLocUnitName"),
+    modifiers: Object.fromEntries(entries(modifierTable).map(([key, modifier]) => [key, names[key] ? key : modifier.m_sLocalizationName]).filter(([, token]) => token)),
+    pickups: tokensOf(pickups({ misc, placed: placedNames, generic, nameOf: asToken }).pickups, "name"),
+    districts: Object.fromEntries(placesByToken.flatMap(([, { key, building }]) => [key, building]).filter(Boolean).map((token) => [token, token])),
+    lanes: tokensOf(lanes(generic, asToken), "name"),
+    pings: tokensOf(pingWheel(wheel, asToken), "label"),
+    key_bindings: tokensOf(keyBindings(await cfg("cfg/citadel_keys.lst"), asToken), "label"),
+    accolades: tokensOf(accolades(honors, asToken), "name"),
+    hero_tags: Object.fromEntries(releasedHeroes.flatMap(([, hero]) => [...(hero.m_vecHeroTags ?? []), hero.m_strGunTag]).filter(Boolean).map((token) => [token.replace(/^#(Citadel_)?/, ""), token])),
+    properties: ofProperties("_label"),
+    modifier_values: values("_label"),
+    stats: tokensBetween(names, "StatDesc_", "_postvalue_label"),
+    units: { ...ofProperties("_postfix"), ...values("_postfix"), ...Object.fromEntries(Object.entries(tokensBetween(names, "StatDesc_", "_postfix")).map(([stat, token]) => [`StatDesc_${stat}`, token])) },
+  };
+  // Their own tables are filtered by name when they are written.
+  const byName = new Set(["npc_units", "modifiers", "key_bindings", "districts", "lanes"]);
+  const nameTokens = new Set([...Object.keys(heroes), ...Object.keys(items), ...Object.keys(abilities)]);
+  for (const [name, table] of Object.entries(tokens)) {
+    const isKept = ([key, { english }]) => !(byName.has(name) ? release.isHidden : isOut)(key) && !release.namesHiddenHero(english);
+    const found = Object.fromEntries(Object.entries(translations(table, translated)).filter(isKept));
+    for (const key of Object.keys(found)) nameTokens.add(table[key].replace(/^#|:f$/g, ""));
+    out[`names/${name}`] = name === "units" ? shortened(found) : found;
+  }
+  // The old names have a list of their own numbers, `rank3`.
+  out["ranked/ranks"] = definedEach(ranks(names));
+
   const [effects, shapesRead, ...others] = await artRead;
   const facts = { "effects/particles": Object.assign({}, ...effects), "models/details": Object.assign({}, ...shapesRead) };
   ["models/materials", "animations/skeletons", "animations/graphs", "animations/graph_variations", "models/smart_props", "effects/snapshots", "animations/bone_masks"].forEach((name, i) => (facts[name] = others[i]));
@@ -824,6 +886,7 @@ async function build(game, cli, version) {
       if (name) ((out["engine/shaders"][name] ??= {})[place] ??= []).push(stage ?? "settings");
     }
   }
+  out["engine/shader_settings"] = complete({ ...shaderSettings(shaderFiles.core), ...shaderSettings(shaderFiles.citadel) }, release.isHidden);
   const pads = (await readdir(join(citadel, "cfg"))).filter((file) => /_mapping\w*\.vdf$/.test(file));
   out["settings/controllers"] = Object.fromEntries(
     await Promise.all(pads.map(async (file) => [file.replace(".vdf", ""), tidy(parseVdf(await readFile(join(citadel, "cfg", file), "utf8")).controller_mappings)])),
@@ -886,10 +949,11 @@ async function build(game, cli, version) {
     const today = new Set();
     for (const [name, table] of Object.entries(out)) if (name.startsWith("tables/")) for (const text of texts(table)) today.add(text);
     const wasOut = remembered((text) => !today.has(text) && (isOut(text) || dropped.has(text) || (!text.startsWith("MODIFIER_VALUE_") && past.isHidden(text))));
-    Object.assign(out, historyTables(history, out, wasOut, remembered(release.isHidden)));
+    Object.assign(out, historyTables(history, out, wasOut, remembered(release.isHidden), nameTokens));
   }
 
   await linksRead;
+  for (const map of MAPS) out[`maps/${map}/parts`] = placedParts(worldNodes[map] ?? [], worldMaterials);
   // Building blocks name their models as plain text.
   for (const [path, block] of Object.entries(facts["models/smart_props"])) uses[path] = [...new Set([...(uses[path] ?? []), ...(block.uses ?? [])])];
   const hidden = remembered(release.isHidden);
@@ -928,7 +992,7 @@ async function build(game, cli, version) {
 }
 
 /** The history of everything that is in data/, in the same division. */
-function historyTables(history, out, isOut, isHidden) {
+function historyTables(history, out, isOut, isHidden, nameTokens) {
   for (const { unread = [] } of Object.values(history)) for (const text of unread) say(`Note: history skips a version it cannot read, ${text}`);
   const shown = (key, value) => !isOut(key) && !isHidden(key) && !isHidden(JSON.stringify(value));
   const small = ([key]) => {
@@ -943,6 +1007,7 @@ function historyTables(history, out, isOut, isHidden) {
     small_tables: small,
     sounds: ([key]) => key in sounds && shown(key, sounds[key]),
     default_builds: ([key]) => key in out["heroes/default_builds"],
+    names: ([key]) => nameTokens.has(key),
     settings: visible,
     game_events: visible,
     console_variables: visible,
@@ -1027,13 +1092,17 @@ async function trackerTables(game, isHidden) {
     fromTracker("DumpSource2/entities/client.fgd"),
     looseTables(game, isHidden),
   ]);
-  const [scripts, clientScripts, sharedScripts, network, started, hotkeys] = await Promise.all([
+  const [numbers, scripts, clientScripts, sharedScripts, network, started, hotkeys] = await Promise.all([
+    // Thousands of small files, so they come from the copy the history has made.
+    currentFiles(join(CACHE, "tracker.git"), ["DumpSource2/schemas", "Protobufs"]).then(enumerations).catch((error) => say(`Note: number lists not refreshed (${error.message})`)),
     ...["server", "client", "pulse_system"].map((program) => fromTracker(`DumpSource2/module_metadata/${program}/pulse_bindings.txt`)),
     fromTracker("DumpSource2/network/server.txt"),
     Promise.all(PROGRAMS.map(async (program) => [program, namedLists(await fromTracker(`DumpSource2/module_metadata/${program}/resource_manifests.txt`), "files")])),
     Promise.all(TOOLS.map(async (program) => [program, namedLists(await fromTracker(`DumpSource2/module_metadata/${program}/bind_targets.txt`), "actions")])),
   ]);
   const shownLists = (programs) => Object.fromEntries(programs.map(([program, lists]) => [program, complete(lists, isHidden)]));
+  // The names of stats are never content, even where they share words with a dropped ability.
+  const shownNumbers = (lists) => Object.fromEntries(Object.entries(complete(lists, (text) => !text.startsWith("MODIFIER_VALUE_") && isHidden(text))).filter(([, values]) => Object.keys(values).length));
   const visibleOnly = (table) => complete(Object.fromEntries(Object.entries(table).filter(([, { code_class = "" }]) => !isHidden(code_class))), isHidden);
   return {
     version,
@@ -1050,6 +1119,7 @@ async function trackerTables(game, isHidden) {
       "engine/network_fields": complete(networkFields(network), isHidden),
       "engine/loaded_at_start": shownLists(started),
       "engine/tool_hotkeys": shownLists(hotkeys),
+      ...(numbers && Object.fromEntries(Object.entries(numbers).map(([kind, lists]) => [`numbers/${kind}`, shownNumbers(lists)]))),
       ...loose,
     },
   };
@@ -1105,7 +1175,7 @@ async function main() {
   }
 
   // These are picked by release, are rules of the running game or were filtered file by file; everything else goes by name.
-  const picked = /^(heroes|abilities|items|weapons|economy|modes|hashes|bots|ranked|stats|pings|names|models|animations|images|tables|speech|interface|engine|coverage|links|files|history)\/|^sounds\/(lengths|loudness|loops|formats|graphs|stacks|room_effects)$|^effects\/(particles|snapshots|post_processing)$|^settings\/(controllers|steam_input|default_keys)$|^maps\/((scenes|scripts)$|.*\/(entity_fields|nav_\w+)$)/;
+  const picked = /^(heroes|abilities|items|weapons|economy|modes|hashes|bots|ranked|stats|pings|names|models|animations|images|tables|speech|interface|engine|numbers|coverage|links|files|history)\/|^sounds\/(lengths|loudness|loops|formats|graphs|stacks|room_effects)$|^effects\/(particles|snapshots|post_processing)$|^settings\/(controllers|steam_input|default_keys)$|^maps\/((scenes|scripts)$|.*\/(entity_fields|nav_\w+)$)/;
   for (const [name, table] of Object.entries(tables)) {
     if (picked.test(name)) continue;
     tables[name] = Object.fromEntries(Object.entries(table).filter(([key, value]) => !isHidden(key) && !isHidden(JSON.stringify(value))));

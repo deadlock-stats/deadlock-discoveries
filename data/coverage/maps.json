@@ -14,6 +14,6 @@
 "vrman": {"files":329,"not_in_data":"a list of the files to load, in links/uses"},
 "vtex": {"files":476,"not_in_data":"baked light"},
 "vvis": {"files":159,"not_in_data":"what can be seen from where: a baked field of the whole map"},
-"vwnod": {"files":159,"not_in_data":"where the parts of the level stand: Valve's artwork"},
+"vwnod": {"files":159,"in_data":["maps/*/parts"],"not_in_data":"where the parts of the level stand: Valve's artwork"},
 "vwrld": {"files":159,"not_in_data":"where the parts of the level stand: Valve's artwork"}
 }

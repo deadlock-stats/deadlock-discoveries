@@ -127,3 +127,32 @@ export function entityFields(entities) {
     }),
   );
 }
+
+/**
+ * How often each model, and each material of the merged parts, is drawn in a level. Never where.
+ * @param nodes      the printed world nodes
+ * @param materials  { merged part: its material }
+ */
+export function placedParts(nodes, materials) {
+  const models = {};
+  const merged = {};
+  const count = (path, times) => {
+    if (!path.startsWith("maps/")) models[path] = (models[path] ?? 0) + times;
+    else if (materials[path]) merged[materials[path]] = (merged[materials[path]] ?? 0) + times;
+  };
+  for (const node of nodes) {
+    const text = node.replaceAll("\r", "");
+    for (const list of ["m_sceneObjects", "m_aggregateSceneObjects"]) {
+      const at = text.indexOf(`\n\t${list} = \n`);
+      if (at < 0) continue;
+      for (const block of text.slice(at, text.indexOf("\n\t]", at)).split("\n\t\t{").slice(1)) {
+        const path = /\n\t\t\tm_renderableModel = resource:"([^"]+)"/.exec(block)?.[1];
+        // A part with levels of detail stands in the list once per level. Only the nearest counts.
+        const levels = [...block.matchAll(/\n\t+m_nLODGroupMask = (\d+)/g)].map(([, mask]) => Number(mask));
+        if (path) count(path, list === "m_sceneObjects" ? 1 : levels.filter((mask) => !mask || mask % 2).length);
+      }
+    }
+  }
+  const most = (counts) => Object.fromEntries(Object.entries(counts).filter(([, times]) => times).sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)));
+  return { models: most(models), materials: most(merged) };
+}

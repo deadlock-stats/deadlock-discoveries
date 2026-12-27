@@ -52,6 +52,13 @@ test("event times of a clip are given in seconds", () => {
   });
 });
 
+test("a clip that carries the character along gives its speed and turn", () => {
+  const moving = "\tm_flDuration = 1.0\n\tm_rootMotion = \n\t{\n\t\tm_flAverageLinearVelocity = 168.7641\n\t\tm_flAverageAngularVelocityRadians = 1.570796\n\t}\n";
+  const { speed, turn } = clipDetails(moving, never);
+  assert.deepEqual([speed, turn], [168.764, 90]);
+  assert.ok(!("speed" in clipDetails(clip(""), never)));
+});
+
 test("an event that names hidden content goes, its clip stays", () => {
   const text = clip(event("ID", 0, 'm_ID = "secret_dash"') + event("ID", 0, 'm_ID = "aim"'));
   assert.deepEqual(clipDetails(text, (value) => value.includes("secret")).events, [{ type: "ID", at: 0, id: "aim" }]);

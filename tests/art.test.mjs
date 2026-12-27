@@ -73,6 +73,16 @@ test("joints name their bones and give their limits in degrees, only where they 
   assert.deepEqual(ragdoll(physics), [{ bone: "spine", parent: "pelvis", swing: [0, 30] }, { bone: "spine", parent: "pelvis" }]);
 });
 
+test("an effect names the control points it reads, not those an unused input prints", () => {
+  const input = (type, point) => `\t\t\tm_flRadius = \n\t\t\t{\n\t\t\t\tm_nType = "${type}"\n\t\t\t\tm_nControlPoint = ${point}\n\t\t\t}`;
+  const part = (...lines) => `\t\t{\n${lines.join("\n")}\n\t\t},`;
+  const setup = '\tm_controlPointConfigurations = \n\t[\n\t\t{\n\t\t\tm_name = "preview"\n\t\t\tm_drivers = [ { m_entityName = "self" }, { m_iControlPoint = 10 m_attachmentName = "muzzle" m_entityName = "self" }, { m_attachmentName = "head" m_entityName = "parent" } ]\n\t\t},\n\t]';
+  const parts = [part("\t\t\tm_nControlPointNumber = 3", "\t\t\tm_nNumControlPoints = 9"), part(input("PF_TYPE_LITERAL", 7)), part(input("PF_TYPE_CONTROL_POINT_COMPONENT", 5)), part(input("PVEC_TYPE_CP_VALUE", 0))];
+  const details = particleDetails(file(["{", setup, "\tm_Operators = ", "\t[", ...parts, "\t]", "}"].join("\n")));
+  assert.deepEqual(details.control_points, [0, 3, 5]);
+  assert.deepEqual(details.attached, { preview: { 0: { attachment: "head", entity: "parent" }, 10: "muzzle" } });
+});
+
 test("cloth tells the bones that swing from those they hang on", () => {
   const physics = '{\n\tm_pFeModel = \n\t{\n\t\tm_CtrlName = [ "hip", "coat_0", "coat_1" ]\n\t\tm_nStaticNodes = 1\n\t\tm_flWindage = 0.0\n\t\tm_flDefaultGravityScale = 1.5\n\t}\n}\n';
   assert.deepEqual(cloth(physics), { moving: ["coat_0", "coat_1"], fixed: ["hip"], gravity: 1.5 });

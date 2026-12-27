@@ -15,7 +15,7 @@
 "mouse pointers and icons": {"files":6,"not_in_data":"images: the art itself is Valve's"},
 "programs": {"files":99,"in_data":["console/*","engine/interfaces","engine/log_channels","engine/entity_classes_*"],"not_in_data":"a program file"},
 "setting templates": {"files":6,"not_in_data":"empty templates, and a list of bones for Valve's film tool"},
-"shaders": {"files":8,"in_data":["engine/shaders"],"not_in_data":"the shaders: Valve's code"},
+"shaders": {"files":8,"in_data":["engine/shaders","engine/shader_settings"],"not_in_data":"the shaders: Valve's code"},
 "texts": {"files":406,"in_data":["names/*","names/text_keys"],"not_in_data":"descriptions and lore: Valve's writing"},
 "the editor": {"files":2614,"not_in_data":"pictures and settings of Valve's editor, not of the game"},
 "version": {"files":1,"in_data":["meta.json"]},

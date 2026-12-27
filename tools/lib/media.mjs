@@ -14,7 +14,7 @@ export function eachFile(cli, args, onFile) {
     let text = "";
     let errors = "";
     const take = (part) => {
-      const [, path] = /^\[\d+\/\d+\] (\S+?)_c\s/.exec(part) ?? [];
+      const [, path] = /^\[\d+\/\d+\] (\S+?)(?:_c)?\s/.exec(part) ?? [];
       if (path) onFile(path, part);
     };
     child.stdout.setEncoding("utf8");
@@ -101,6 +101,8 @@ const DEFAULTS = new Set(["", "None", "PATTACH_INVALID", "ClientAndServer", "Sel
 
 /** Event times are stored as a share of the clip and given here in seconds. */
 export function clipDetails(text, isHidden) {
+  const average = (name) => round(Number(new RegExp(`^\\t\\tm_flAverage${name} = (\\S+)`, "m").exec(text)?.[1] ?? 0)) || undefined;
+  const turn = average("AngularVelocityRadians");
   const seconds = Number(/^\tm_flDuration = ([\d.]+)/m.exec(text)?.[1]);
   const list = /^\tm_events =\s*(\[[\s\S]*?^\t\])/m.exec(text)?.[1];
   const events = list && parseKv3(list).map((event) => {
@@ -122,6 +124,8 @@ export function clipDetails(text, isHidden) {
     seconds: round(seconds),
     frames: Number(/^\tm_nNumFrames = (\d+)/m.exec(text)?.[1]),
     additive: /^\tm_bIsAdditive = true/m.test(text),
+    speed: average("LinearVelocity"),
+    turn: turn && Math.round((turn * 1800) / Math.PI) / 10,
     events: visible?.length ? visible : undefined,
   });
 }

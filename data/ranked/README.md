@@ -3,6 +3,7 @@
 | File | Content |
 | --- | --- |
 | `seasons.json` | Ranked seasons that have started: dates, party sizes, points, entry rules |
+| `ranks.json` | Ranks by number: name, older name, material of the badge |
 
 Example from `seasons.json`:
 
@@ -16,3 +17,5 @@ Example from `seasons.json`:
   "m_unBaseWinLossPointGrant": 350
 }
 ```
+
+The list with today's names came with client 6652 in July 2026. The files still hold the older one, as `old_name`. All languages: [names](../names/README.md).

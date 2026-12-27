@@ -8,6 +8,7 @@ Which value changed in which update since August 2024, from the old versions [Ga
 | `heroes.json`, `abilities.json`, `items.json`, `npc_units.json`, `modifiers.json`, `misc.json`, `generic_data.json` | The tables of the same name in [tables](../tables/README.md) |
 | `small_tables.json` | The game's smaller tables, as `file: entry` |
 | `default_builds.json` | Valve's default builds |
+| `names.json` | English names and labels, by text key: what something was called before |
 | `settings.json` | Settings files, as `file: setting` |
 | `sounds.json` | Sound events |
 | `game_events.json`, `entity_classes.json` | Events and map classes |
@@ -27,6 +28,8 @@ Example from `items.json`:
 ```
 
 Here the cooldown was 7 at the start of the records, 7.5 from client 5136 on, and is 9 since 5983.
+
+In `names.json` the field is `value`: `hero_magician` was `Magician` from 5297 on, `THE MAGNIFICENT SINCLAIR` from 5458 and `Sinclair` since 5496.
 
 - `since` is the first client version with the entry; 5044 is where the records start. An entry with `until` was gone from that version on.
 - `fields` lists only what ever changed, as `[client, value]` from that version on. `null` means the field was not there. A field that comes for every entry at once is usually new in the game's code.

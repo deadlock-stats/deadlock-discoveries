@@ -80,6 +80,8 @@ test("a hidden hero is found inside a joined name, and a coming mode is hidden",
   const { isHidden } = releasedContent({ names: {}, paths: [], npcs: [], ...game() });
   assert.equal(isHidden("PingedSecret"), true);
   assert.equal(isHidden("PingedForge"), false);
+  assert.equal(isHidden("k_EMsgClientToGCTarotGetUserData"), true);
+  assert.equal(isHidden("k_EMsgClientToGCForgeGetUserData"), false);
   assert.equal(isHidden("panorama/layout/tarot/page.vxml_c"), true);
 });
 

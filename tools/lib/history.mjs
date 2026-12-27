@@ -5,7 +5,8 @@ import { defaultBuilds } from "./builds.mjs";
 import { engineSettings, entityClasses } from "./engine.mjs";
 import { soundMixer } from "./media.mjs";
 import { download } from "./metadata.mjs";
-import { parseConsole, parseGameEvents, parseKv3 } from "./parse.mjs";
+import { mergedNames, nameTexts } from "./names.mjs";
+import { parseConsole, parseGameEvents, parseKv3, parseTokens } from "./parse.mjs";
 import { matchConfig, parseVdf } from "./settings.mjs";
 import { BASES, DRAFTS } from "./tables.mjs";
 import { lineChanges, trackerCopy, versions } from "./tracker.mjs";
@@ -56,6 +57,12 @@ const SOURCES = {
     entries: (path, text) => underFile(path, asTexts(settingEntries(path, text))),
   },
   default_builds: { paths: [`${PAK}/cfg/valve_builds.kv3`], entries: (_, text, { names, ids }) => asTexts(buildEntries(text, (token) => names[token?.replace(/^#|:f$/g, "")], (id) => ids[id])) },
+  names: {
+    paths: [":(glob)game/citadel/resource/localization/**/*_english.txt"],
+    skip: /citadel_(generated_vo|patch_notes|dev)_/,
+    entries: (path, text) => new Map(nameTexts(parseTokens(text)).map(([key, name]) => [`${path}: ${key}`, JSON.stringify(name)])),
+    merge: mergedNames,
+  },
   game_events: { paths: [`${PAK}/resource/game.gameevents`], entries: (_, text) => asTexts(parseGameEvents(text)) },
   console_variables: { paths: ["DumpSource2/convars.txt"], entries: (_, text) => asTexts(parseConsole(text, true)) },
   console_commands: { paths: ["DumpSource2/commands.txt"], entries: (_, text) => asTexts(parseConsole(text, false)) },
@@ -183,10 +190,10 @@ export async function followTable(folder, head, name, context) {
     for await (const update of lineChanges(folder, head, FILE_LIST)) list.add(update);
     return { files: list.files, dates: list.dates };
   }
-  const { paths, skip, ...source } = SOURCES[name];
+  const { paths, skip, merge = (entries) => entries, ...source } = SOURCES[name];
   const history = follower(source, context);
   for await (const update of versions(folder, head, paths, skip)) history.add(update);
-  return { entries: history.entries, dates: history.dates, unread: history.unread };
+  return { entries: merge(history.entries), dates: history.dates, unread: history.unread };
 }
 
 /** Each table on its own thread: the abilities alone are two gigabytes of text. */

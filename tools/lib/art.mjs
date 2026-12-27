@@ -112,6 +112,41 @@ function amount(input) {
   return kind;
 }
 
+// Named like a control point, but a count, a field or the end of a range.
+const NOT_A_POINT = new Set(["m_nNumControlPoints", "m_nCPField"]);
+// Every input prints these, whether it reads them or not. Its type tells.
+const READ_BY = { m_nControlPoint: /CONTROL_POINT|CP_/, m_nDeltaControlPoint: /DELTA/, m_nControlPointRangeMax: /RANGE/ };
+
+/** The numbers of the control points an effect takes its place, colour or strength from. */
+function controlPoints(text) {
+  const found = new Set();
+  for (const { index, 1: tabs, 2: name, 3: number } of text.matchAll(/\n(\t+)(m_n?(?:[A-Z]\w*?)?(?:ControlPoint|C[Pp])\w*) = (\d+)(?=\n)/g)) {
+    if (NOT_A_POINT.has(name)) continue;
+    if (READ_BY[name]) {
+      const block = text.slice(text.lastIndexOf(`\n${tabs.slice(1)}{\n`, index), index);
+      const type = new RegExp(`\\n${tabs}m_nType = "(\\w+)"`).exec(block)?.[1];
+      if (type ? !READ_BY[name].test(type) : name !== "m_nControlPoint") continue;
+    }
+    found.add(Number(number));
+  }
+  return [...found].sort((a, b) => a - b);
+}
+
+/** Which control point hangs on which attachment of a model, by the name of the setup. */
+const attachedPoints = (text) =>
+  filled(
+    Object.fromEntries(
+      (field(text, "m_controlPointConfigurations") ?? []).map((setup) => [
+        setup.m_name,
+        Object.fromEntries(
+          (setup.m_drivers ?? [])
+            .filter((driver) => driver.m_attachmentName)
+            .map(({ m_iControlPoint = 0, m_attachmentName, m_entityName = "self" }) => [m_iControlPoint, m_entityName === "self" ? m_attachmentName : { attachment: m_attachmentName, entity: m_entityName }]),
+        ),
+      ]),
+    ),
+  );
+
 export function particleDetails(text) {
   text = text.replaceAll("\r", "");
   const sets = {};
@@ -137,6 +172,8 @@ export function particleDetails(text) {
     sets,
     emits: emitters.some((emitter) => Object.keys(emitter).length) ? emitters : undefined,
     parts: classes,
+    control_points: controlPoints(text),
+    attached: attachedPoints(text),
     children: references(text, "vpcf"),
     textures: references(text, "vtex"),
     materials: references(text, "vmat"),

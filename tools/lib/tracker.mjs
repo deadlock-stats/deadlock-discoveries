@@ -39,6 +39,13 @@ async function updatesOf(folder, head, paths) {
   return updates.filter(({ client }) => client);
 }
 
+/** Gets those of these files that the copy does not have yet. Without this, git would ask the server for each one on its own. */
+async function fetchFiles(folder, ids) {
+  const known = new Set((await git(["-C", folder, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"])).split("\n"));
+  const missing = [...new Set(ids)].filter((id) => id && !known.has(id));
+  if (missing.length) await git(["-C", folder, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "origin", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin"], `${missing.join("\n")}\n`);
+}
+
 /** A copy of the tracker with only the old versions of these paths: some 80 MB instead of several gigabytes. */
 export async function trackerCopy(folder, paths) {
   if (!existsSync(folder)) {
@@ -49,15 +56,12 @@ export async function trackerCopy(folder, paths) {
   }
   await git(["-C", folder, "fetch", "--quiet", "origin", "+HEAD:refs/heads/latest"]);
   const head = (await git(["-C", folder, "rev-parse", "refs/heads/latest"])).trim();
-  const known = new Set((await git(["-C", folder, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"])).split("\n"));
-  const missing = new Set((await updatesOf(folder, head, paths)).flatMap(({ files }) => files.map(({ id }) => id)).filter((id) => id && !known.has(id)));
-  // Without this, git would ask the server for each version on its own.
-  if (missing.size) await git(["-C", folder, "-c", "fetch.negotiationAlgorithm=noop", "fetch", "--quiet", "origin", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none", "--stdin"], `${[...missing].join("\n")}\n`);
+  await fetchFiles(folder, (await updatesOf(folder, head, paths)).flatMap(({ files }) => files.map(({ id }) => id)));
   return head;
 }
 
-/** The same updates with the text of each file, `undefined` for a deleted one. */
-export async function* versions(folder, head, paths, skip) {
+/** What `work` yields; it gets a function that reads one file of the copy by its ID. */
+async function* withReader(folder, work) {
   const child = spawn("git", ["-C", folder, "cat-file", "--batch"], { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
   const chunks = child.stdout[Symbol.asyncIterator]();
   let rest = Buffer.alloc(0);
@@ -83,14 +87,32 @@ export async function* versions(folder, head, paths, skip) {
     return (await take(size + 1)).toString("utf8", 0, size);
   };
   try {
+    yield* work(read);
+  } finally {
+    child.kill();
+  }
+}
+
+/** The same updates with the text of each file, `undefined` for a deleted one. */
+export const versions = (folder, head, paths, skip) =>
+  withReader(folder, async function* (read) {
     for (const { client, date, files } of await updatesOf(folder, head, paths)) {
       const texts = [];
       for (const { path, id } of files) if (!skip?.test(path)) texts.push({ path, text: id && (await read(id)) });
       if (texts.length) yield { client, date, files: texts };
     }
-  } finally {
-    child.kill();
-  }
+  });
+
+/** Today's version of every file under these paths: { path: text }. */
+export async function currentFiles(folder, paths) {
+  const list = (await git(["-C", folder, "ls-tree", "-r", "refs/heads/latest", "--", ...paths])).trim().split("\n").map((line) => /^\S+ blob ([0-9a-f]{40})\t(.+)$/.exec(line)).filter(Boolean);
+  await fetchFiles(folder, list.map(([, id]) => id));
+  const files = {};
+  const all = withReader(folder, async function* (read) {
+    for (const [, id, path] of list) yield [path, await read(id)];
+  });
+  for await (const [path, text] of all) files[path] = text;
+  return files;
 }
 
 /** The lines that came and went in one large text file, update by update: far less than the whole text each time. */

@@ -1,0 +1,14 @@
+{
+"0": {"name":"Obscurus","old_name":"Obscurus"},
+"1": {"name":"Initiate","old_name":"Initiate","material":"Brick"},
+"2": {"name":"Seeker","old_name":"Seeker","material":"Stone"},
+"3": {"name":"Acolyte","old_name":"Alchemist","material":"Iron"},
+"4": {"name":"Sentinel","old_name":"Arcanist","material":"Bronze"},
+"5": {"name":"Mystic","old_name":"Ritualist","material":"Silver"},
+"6": {"name":"Ritualist","old_name":"Emissary","material":"Gold"},
+"7": {"name":"Emissary","old_name":"Archon","material":"Platinum"},
+"8": {"name":"Oracle","old_name":"Oracle","material":"Diamond"},
+"9": {"name":"Phantom","old_name":"Phantom"},
+"10": {"name":"Ascendant","old_name":"Ascendant"},
+"11": {"name":"Eternus","old_name":"Eternus"}
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseEntities } from "../tools/lib/parse.mjs";
 import { cleanName, keyBindings, matchConfig, parseVdf } from "../tools/lib/settings.mjs";
-import { districts, entityDetails, volumes, entityFields, entityLinks } from "../tools/lib/world.mjs";
+import { districts, entityDetails, volumes, entityFields, entityLinks, placedParts } from "../tools/lib/world.mjs";
 
 test("a path over several lines belongs to its entity", () => {
   const [path] = parseEntities('====1====\nclassname  "lane_marker_path"\npathNodes  """\n[\n\t[\n\t\t0.0, 1.0, 2.0, -0.0,\n\t\t9.0,\n\t],\n\t[\n\t\t5.0, 6.0, 7.0, 1.0,\n\t],\n]\n"""\nLaneNum  "4"\n');
@@ -50,6 +50,13 @@ test("what most entities of a class share stands once, and every value can be pu
     light: { common: { color: [1, 1, 1] }, entities: [{ range: 5 }, { range: 6 }, { color: [2, 2, 2], style: "" }] },
   });
   assert.deepEqual(entityFields([{ classname: "a", x: 1 }, { classname: "a", x: 1 }, { classname: "a" }]).a.entities[2], { x: null });
+});
+
+test("a level counts its models and the materials of its merged parts, each once whatever its levels of detail", () => {
+  const block = (model, ...masks) => `\t\t{\n${masks.map((mask) => `\t\t\t\t\tm_nLODGroupMask = ${mask}\n`).join("")}\t\t\tm_renderableModel = resource:"${model}"\n\t\t},\n`;
+  const node = `{\n\tm_sceneObjects = \n\t[\n${block("models/lamp.vmdl")}${block("models/lamp.vmdl")}${block("maps/a/n0_c0.vmdl")}\t]\n\tm_aggregateSceneObjects = \n\t[\n${block("maps/a/n0_agg.vmdl", 0, 0, 1, 2)}\t]\n`;
+  const materials = { "maps/a/n0_c0.vmdl": "materials/black.vmat", "maps/a/n0_agg.vmdl": "materials/stone.vmat" };
+  assert.deepEqual(placedParts([node], materials), { models: { "models/lamp.vmdl": 2 }, materials: { "materials/stone.vmat": 3, "materials/black.vmat": 1 } });
 });
 
 test("links are read per entity, in the order of the map", () => {
