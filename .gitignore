@@ -6,3 +6,5 @@ node_modules/
 refresh.log
 # Copy of the tracker's old tables, for the history
 cache/
+# Notes for this computer only
+private/
