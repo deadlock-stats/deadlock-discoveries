@@ -8946,6 +8946,7 @@ sounds/player/wall_jump_03.vsnd_c
 sounds/player/wall_jump_04.vsnd_c
 sounds/player/wall_jump_05.vsnd_c
 sounds/player/wall_jump_06.vsnd_c
+sounds/seasonal/new_year/fireworks/seasonal_fireworks_bed.vsnd_c
 sounds/seasonal/new_year/fireworks/seasonal_fireworks_boom_01.vsnd_c
 sounds/seasonal/new_year/fireworks/seasonal_fireworks_boom_02.vsnd_c
 sounds/seasonal/new_year/fireworks/seasonal_fireworks_boom_03.vsnd_c

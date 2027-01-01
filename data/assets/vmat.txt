@@ -1437,6 +1437,7 @@ materials/particle/events/christmas/krampusnacht_aoe_burn_projected.vmat_c
 materials/particle/events/christmas/snowball_projectile_impact_ground_projected.vmat_c
 materials/particle/events/christmas/turtle_dove.vmat_c
 materials/particle/events/christmas/yule_log_aura_ground_projected.vmat_c
+materials/particle/events/fireworks/fireworks_explosion_shockwave_sphere.vmat_c
 materials/particle/generic/generic_aura_aoe.vmat_c
 materials/particle/generic/generic_idol_cashin_aura_aoe.vmat_c
 materials/particle/generic/generic_idol_cashin_aura_dark_aoe.vmat_c
